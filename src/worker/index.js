@@ -3,8 +3,10 @@
  * Serves the static UI from src/ui (via [assets]) and JSON APIs under /api/*.
  * All data lives in D1 (private). Nothing here is public except the code itself.
  */
-import { resolveDay, summarizeDays, DEFAULT_POLICY } from '../shared/engine.js';
+import { summarizeDays, DEFAULT_POLICY } from '../shared/engine.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
+import { rowToDay, recomputeDay } from './day.js';
+import { syncFromSheet } from './sync.js';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type, x-admin-key' };
 
@@ -24,53 +26,14 @@ async function isAdmin(request, env) {
   return user && (user.role === 'admin' || user.role === 'head');
 }
 
-async function rowToDay(row) {
-  return {
-    date: row.work_date, status: row.status, firstIn: row.first_in, lastOut: row.last_out,
-    workedMinutes: row.worked_minutes, breakMinutes: row.break_minutes,
-    lateByMinutes: row.late_by_minutes, lateMinutes: row.late_minutes, earlyMinutes: row.early_minutes,
-    otMinutes: row.ot_minutes, otEligible: !!row.ot_eligible,
-    flags: JSON.parse(row.flags_json || '[]'), confidence: row.confidence,
-    needsReview: !!row.needs_review, isConfirmed: !!row.is_confirmed,
-    pairs: JSON.parse(row.pairs_json || '[]'),
-    suggestion: row.suggestion_json ? JSON.parse(row.suggestion_json) : null,
-    rawPunchCount: row.raw_punch_count,
-  };
-}
-
-async function recomputeDay(env, employeeId, workDate) {
-  const punches = await env.DB.prepare('SELECT date_time, event_type FROM raw_punches WHERE employee_id = ? AND ist_date = ? ORDER BY date_time')
-    .bind(employeeId, workDate).all();
-  const correctionRow = await env.DB.prepare('SELECT action, resolved_pairs_json FROM punch_corrections WHERE employee_id = ? AND work_date = ? ORDER BY id DESC LIMIT 1')
-    .bind(employeeId, workDate).first();
-  const correction = correctionRow
-    ? { action: correctionRow.action, pairs: JSON.parse(correctionRow.resolved_pairs_json) }
-    : null;
-  const day = resolveDay({ date: workDate, punches: punches.results || [], correction });
-  await env.DB.prepare(`INSERT INTO daily_attendance
-    (employee_id, work_date, first_in, last_out, worked_minutes, break_minutes, status, late_by_minutes, late_minutes, early_minutes, ot_minutes, ot_eligible, flags_json, confidence, needs_review, is_confirmed, pairs_json, suggestion_json, raw_punch_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(employee_id, work_date) DO UPDATE SET
-      first_in=excluded.first_in, last_out=excluded.last_out, worked_minutes=excluded.worked_minutes,
-      break_minutes=excluded.break_minutes, status=excluded.status, late_by_minutes=excluded.late_by_minutes,
-      late_minutes=excluded.late_minutes, early_minutes=excluded.early_minutes, ot_minutes=excluded.ot_minutes,
-      ot_eligible=excluded.ot_eligible, flags_json=excluded.flags_json, confidence=excluded.confidence,
-      needs_review=excluded.needs_review, is_confirmed=excluded.is_confirmed, pairs_json=excluded.pairs_json,
-      suggestion_json=excluded.suggestion_json, raw_punch_count=excluded.raw_punch_count`)
-    .bind(employeeId, workDate, day.firstIn, day.lastOut, day.workedMinutes, day.breakMinutes, day.status,
-      day.lateByMinutes, day.lateMinutes, day.earlyMinutes, day.otMinutes, day.otEligible ? 1 : 0,
-      JSON.stringify(day.flags), day.confidence, day.needsReview ? 1 : 0, correction ? 1 : 0,
-      JSON.stringify(day.pairs), day.suggestion ? JSON.stringify(day.suggestion) : null, day.rawPunchCount)
-    .run();
-  // Auto-draft OT when eligible
-  if (day.otEligible && day.otMinutes > 0) {
-    await env.DB.prepare(`INSERT OR IGNORE INTO overtime_requests (employee_id, work_date, ot_minutes, status) VALUES (?, ?, ?, 'draft')`)
-      .bind(employeeId, workDate, day.otMinutes).run();
-  }
-  return day;
-}
-
 export default {
+  async scheduled(controller, env) {
+    try {
+      await syncFromSheet(env);
+    } catch (err) {
+      console.error('Scheduled sheet sync failed:', err);
+    }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -99,6 +62,18 @@ export default {
 
       if (path === '/api/logout' && request.method === 'POST') {
         return json({ ok: true }, 200, { ...CORS, 'set-cookie': clearCookie() });
+      }
+
+      // ---- Admin: trigger a Sheet -> D1 sync ----
+      if (path === '/api/admin/sync' && request.method === 'POST') {
+        if (!(await isAdmin(request, env))) return json({ error: 'Forbidden' }, 403, CORS);
+        const stats = await syncFromSheet(env);
+        return json({ ok: true, ...stats }, 200, CORS);
+      }
+
+      if (path === '/api/sync/status') {
+        const rows = await env.DB.prepare('SELECT key, value FROM sync_state').all();
+        return json({ state: Object.fromEntries((rows.results || []).map((r) => [r.key, r.value])) }, 200, CORS);
       }
 
       const user = await authUser(request, env);

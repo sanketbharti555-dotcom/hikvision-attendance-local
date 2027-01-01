@@ -17,6 +17,9 @@ A fast, private attendance system where **the code is public but the data is not
 - Overtime workflow: auto-drafted from punches → employee requests → Head/Admin approves →
   only **approved** OT counts in reports.
 - Admin endpoints to mark employees active/resigned (audit-logged).
+- **Hourly live sync** from the Google Sheet to D1 via a Cloudflare Cron Trigger;
+  incremental server-side query, idempotent inserts, only changed days recomputed
+  (see `docs/SYNC.md`).
 
 ## Punch logic (the interesting part)
 
