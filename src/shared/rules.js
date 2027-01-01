@@ -6,7 +6,7 @@ export const DEFAULT_RULE = Object.freeze({
   tolerance_minutes: 15, window_start: null, window_end: null,
   weekly_off_json: '[0]', // Sunday
   lunch_minutes: null, // null = auto (60 min if shift ≥ 9 h)
-  lunch_start: null,   // null = 13:00
+  lunch_start: null,   // null = 14:00
 });
 
 export const WEIGHTS = Object.freeze({ attendance: 40, punctuality: 25, efficiency: 20, kpi: 15 });

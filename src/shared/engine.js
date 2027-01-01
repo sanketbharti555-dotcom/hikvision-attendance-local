@@ -9,13 +9,13 @@
 
 /**
  * Lunch plan for a shift. lunchMinutes === null/undefined → auto:
- * 60 min when the shift is 9 h or longer, otherwise 0. lunchStart defaults to 13:00.
+ * 60 min when the shift is 9 h or longer, otherwise 0. lunchStart defaults to 14:00.
  */
 export function lunchPlan(shiftStart, shiftEnd, lunchMinutes = null, lunchStart = null) {
   const total = Math.max(0, timeToMinutes(shiftEnd) - timeToMinutes(shiftStart));
   const lunch = lunchMinutes === null || lunchMinutes === undefined || lunchMinutes === ''
     ? (total >= 540 ? 60 : 0) : Math.max(0, Number(lunchMinutes));
-  const start = timeToMinutes(lunchStart || '13:00');
+  const start = timeToMinutes(lunchStart || '14:00');
   return { total, lunch, net: total - lunch, start, end: start + lunch };
 }
 
