@@ -7,8 +7,17 @@
  * Direction is inferred from chronological order + shift-window heuristics.
  */
 
-export const HALF_DAY_MIN = 225; // 3h45m
-export const HALF_DAY_MAX = 270; // 4h30m
+/**
+ * Half-day band, derived from the shift's total working hours:
+ *   half = 50% of total, tolerance = ±10% of total.
+ * Example: 10:00–19:00 = 540 min → half 270 min, band 216–324 min (3h36m – 5h24m).
+ */
+export function halfDayBand(shiftStart, shiftEnd) {
+  const total = Math.max(0, timeToMinutes(shiftEnd) - timeToMinutes(shiftStart));
+  const half = total / 2;
+  const tol = total * 0.10;
+  return { total, half, min: Math.round(half - tol), max: Math.round(half + tol) };
+}
 
 export const DEFAULT_POLICY = Object.freeze({
   shiftStart: '10:00',      // HH:MM, Asia/Kolkata
@@ -221,9 +230,10 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
   else if (lateMinutes > 0 && earlyMinutes > 0) status = 'LATE + EARLY';
   else if (lateMinutes > 0) status = 'LATE';
   else if (earlyMinutes > 0) status = 'EARLY';
-  // Half day: punched work between 3h45m and 4h30m (225–270 min) counts as HALF_DAY.
+  // Half day: punched work inside the ±10% band around 50% of the shift's total hours counts as HALF_DAY.
   // Lunch is not deducted for half days. Outside this band, actual worked hours are counted.
-  if (!needsReview && pairs.length && workedMinutes >= HALF_DAY_MIN && workedMinutes <= HALF_DAY_MAX
+  const hb = halfDayBand(cfg.shiftStart, cfg.shiftEnd);
+  if (!needsReview && pairs.length && workedMinutes >= hb.min && workedMinutes <= hb.max
       && ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY'].includes(status)) status = 'HALF_DAY';
   if (otEligible && status === 'PRESENT') status = 'OVERTIME';
 
