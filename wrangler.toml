@@ -11,7 +11,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "attendance-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "f32e0d3c-5b94-4be2-b0fc-afc8edbdcb1c"
 
 # Secrets are set with: wrangler secret put JWT_SECRET / ADMIN_KEY
 # Never put secrets in this file.
