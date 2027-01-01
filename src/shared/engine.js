@@ -192,10 +192,14 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
     ? pairs.slice(1).reduce((s, p, i) => s + (p.inEpoch - pairs[i].outEpoch) / 60000, 0)
     : 0;
 
-  const firstInMin = pairs.length ? toIST(`${date}T${firstIn}+05:30`).minuteOfDay : null;
-  const lateByMinutes = firstInMin === null ? 0 : Math.max(0, firstInMin - startMin);
-  const lateMinutes = Math.max(0, lateByMinutes - cfg.graceMinutes);
-  const earlyMinutes = lastOut ? Math.max(0, endMin - toIST(`${date}T${lastOut}+05:30`).minuteOfDay) : 0;
+  // Exact seconds, then the same grace for late AND early (floored to whole minutes)
+  const secOf = (hms) => { const [h, m, s = 0] = String(hms).split(':').map(Number); return h * 3600 + m * 60 + s; };
+  const startSec = startMin * 60, endSec = endMin * 60;
+  const lateExact = firstIn ? Math.max(0, (secOf(firstIn) - startSec) / 60) : 0;
+  const lateByMinutes = Math.floor(lateExact);
+  const lateMinutes = Math.max(0, Math.floor(lateExact - cfg.graceMinutes));
+  const earlyExact = lastOut ? Math.max(0, (endSec - secOf(lastOut)) / 60) : 0;
+  const earlyMinutes = Math.max(0, Math.floor(earlyExact - cfg.graceMinutes));
 
   // Overtime = sum of work intervals that extend past shift end, only when day is clean.
   let otMinutes = 0;
