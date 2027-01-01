@@ -140,6 +140,17 @@ export default {
         return json({ ok: true, day }, 200, CORS);
       }
 
+      // ---- Employee -> Admin review request ----
+      if (path === '/api/review-request' && request.method === 'POST') {
+        const { date, pairs, reason } = await request.json();
+        if (!date || !Array.isArray(pairs) || !pairs.length) return json({ error: 'date and pairs required' }, 400, CORS);
+        const exists = await env.DB.prepare("SELECT id FROM correction_requests WHERE employee_id = ? AND work_date = ? AND status = 'pending'").bind(user.employee_id, date).first();
+        if (exists) return json({ ok: true, alreadyPending: true, id: exists.id }, 200, CORS);
+        const r = await env.DB.prepare("INSERT INTO correction_requests (employee_id, work_date, requested_pairs_json, reason, status) VALUES (?, ?, ?, ?, 'pending')")
+          .bind(user.employee_id, date, JSON.stringify(pairs), reason || 'Punch correction requested by employee').run();
+        return json({ ok: true, id: r.meta?.last_row_id }, 200, CORS);
+      }
+
       // ---- Overtime ----
       if (path === '/api/overtime') {
         const rows = await env.DB.prepare('SELECT * FROM overtime_requests WHERE employee_id = ? ORDER BY work_date DESC')

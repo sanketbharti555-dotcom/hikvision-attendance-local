@@ -261,6 +261,12 @@ async function showDay(date) {
         <span>→</span>
         <input data-i="${i}" data-k="out" value="${String(pr.out).slice(11, 16)}" aria-label="Out time" />
       </div>`).join('');
+    $('requestReviewBtn').onclick = async () => {
+      await api('/api/review-request', { method: 'POST', body: JSON.stringify({ date, pairs, reason: day.suggestion?.description || 'Punch correction' }) });
+      alert('Sent to Admin Review Queue.');
+      $('requestReviewBtn').textContent = 'Request Sent ✓';
+      $('requestReviewBtn').disabled = true;
+    };
     $('confirmBtn').onclick = async () => {
       const edited = pairs.map((pr, i) => {
         const inn = $('suggestedPairs').querySelector(`input[data-i="${i}"][data-k="in"]`).value;
