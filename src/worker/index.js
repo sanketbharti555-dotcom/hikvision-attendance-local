@@ -7,6 +7,7 @@ import { summarizeDays, DEFAULT_POLICY } from '../shared/engine.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { rowToDay, recomputeDay } from './day.js';
 import { syncFromSheet } from './sync.js';
+import { isRosterActive } from './roster.js';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type, x-admin-key' };
 
@@ -16,6 +17,7 @@ async function authUser(request, env) {
   if (!payload) return null;
   const emp = await env.DB.prepare('SELECT employee_id, name, department_id, status, role FROM employees WHERE employee_id = ?').bind(payload.sub).first();
   if (!emp || emp.status !== 'active') return null;
+  if (!(await isRosterActive(emp.employee_id))) return null; // master sheet says resigned/unknown
   return emp;
 }
 
@@ -52,6 +54,7 @@ export default {
         const emp = await env.DB.prepare('SELECT * FROM employees WHERE employee_id = ?').bind(id).first();
         if (!emp) return json({ error: 'Employee not found' }, 401, CORS);
         if (emp.status !== 'active') return json({ error: 'Account is not active. Contact admin.' }, 403, CORS);
+        if (!(await isRosterActive(emp.employee_id))) return json({ error: 'Account is not active. Contact admin.' }, 403, CORS);
         if (emp.password_hash && password && !(await verifyPassword(password, emp.password_hash))) {
           return json({ error: 'Invalid password' }, 401, CORS);
         }
