@@ -1,4 +1,15 @@
 import { resolveDay } from '../shared/engine.js';
+import { effectiveRule } from '../shared/rules.js';
+
+/** Policy (shift, tolerance, lunch) for one employee-day: special timing > employee rule > default. */
+export async function policyFor(env, employeeId, date) {
+  const rule = await env.DB.prepare('SELECT * FROM attendance_rules WHERE employee_id = ?').bind(employeeId).first();
+  const sp = await env.DB.prepare('SELECT * FROM special_timings WHERE employee_id = ?').bind(employeeId).all();
+  return effectiveRule({
+    rule: rule ? { ...rule, weekly_off_json: rule.weekly_off_json || '[0]' } : undefined,
+    specials: sp.results || [], date, holidays: new Set(),
+  }).policy;
+}
 
 export async function rowToDay(row) {
   return {
@@ -23,7 +34,8 @@ export async function recomputeDay(env, employeeId, workDate) {
   const correction = correctionRow
     ? { action: correctionRow.action, pairs: JSON.parse(correctionRow.resolved_pairs_json) }
     : null;
-  const day = resolveDay({ date: workDate, punches: punches.results || [], correction });
+  const policy = await policyFor(env, employeeId, workDate);
+  const day = resolveDay({ date: workDate, punches: punches.results || [], policy, correction });
   await env.DB.prepare(`INSERT INTO daily_attendance
     (employee_id, work_date, first_in, last_out, worked_minutes, break_minutes, status, late_by_minutes, late_minutes, early_minutes, ot_minutes, ot_eligible, flags_json, confidence, needs_review, is_confirmed, pairs_json, suggestion_json, raw_punch_count)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

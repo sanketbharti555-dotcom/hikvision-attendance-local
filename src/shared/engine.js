@@ -8,15 +8,27 @@
  */
 
 /**
- * Half-day band, derived from the shift's total working hours:
- *   half = 50% of total shift hours, tolerance = ±10% of the half-day value.
- * Example: 10:00–19:00 = 540 min → half 270 min (4h30m), tolerance ±27 min, band 243–297 min (4h03m – 4h57m).
+ * Lunch plan for a shift. lunchMinutes === null/undefined → auto:
+ * 60 min when the shift is 9 h or longer, otherwise 0. lunchStart defaults to 13:00.
  */
-export function halfDayBand(shiftStart, shiftEnd) {
+export function lunchPlan(shiftStart, shiftEnd, lunchMinutes = null, lunchStart = null) {
   const total = Math.max(0, timeToMinutes(shiftEnd) - timeToMinutes(shiftStart));
-  const half = total / 2;
+  const lunch = lunchMinutes === null || lunchMinutes === undefined || lunchMinutes === ''
+    ? (total >= 540 ? 60 : 0) : Math.max(0, Number(lunchMinutes));
+  const start = timeToMinutes(lunchStart || '13:00');
+  return { total, lunch, net: total - lunch, start, end: start + lunch };
+}
+
+/**
+ * Half-day band, from the NET expected hours (shift minus lunch):
+ *   half = 50% of net hours, tolerance = ±10% of that half.
+ * Example: 10:00–19:00 with 1 h lunch → net 480 min → half 240 min (4h), ±24 min → band 216–264 min (3h36m–4h24m).
+ */
+export function halfDayBand(shiftStart, shiftEnd, lunchMinutes = null, lunchStart = null) {
+  const { net } = lunchPlan(shiftStart, shiftEnd, lunchMinutes, lunchStart);
+  const half = net / 2;
   const tol = half * 0.10;
-  return { total, half, min: Math.round(half - tol), max: Math.round(half + tol) };
+  return { net, half, min: Math.round(half - tol), max: Math.round(half + tol) };
 }
 
 export const DEFAULT_POLICY = Object.freeze({
@@ -30,6 +42,11 @@ export const DEFAULT_POLICY = Object.freeze({
   suggestedResume: '14:00', // default suggestion when a punch-in was forgotten
   istOffsetMinutes: 330,
 });
+
+export function secOfHms(hms) {
+  const [h, m, s = 0] = String(hms).split(':').map(Number);
+  return h * 3600 + m * 60 + s;
+}
 
 export function timeToMinutes(hhmm) {
   const [h, m] = String(hhmm).split(':').map(Number);
@@ -93,7 +110,7 @@ export function dedupePunches(punches, dedupeSeconds = DEFAULT_POLICY.dedupeSeco
  * @param {Object} args.correction optional confirmed decision { pairs: [{in,out}], action }
  * @returns {Object} resolved day with pairs, metrics, flags, confidence, needsReview
  */
-export function resolveDay({ punches = [], date, policy = {}, correction = null }) {
+export function resolveDay({ punches = [], date, policy = {}, correction = null, offDay = false }) {
   const cfg = { ...DEFAULT_POLICY, ...policy };
   const startMin = timeToMinutes(cfg.shiftStart);
   const endMin = timeToMinutes(cfg.shiftEnd);
@@ -199,7 +216,20 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
 
   const firstIn = pairs.length ? pairs[0].in : null;
   const lastOut = pairs.length ? pairs[pairs.length - 1].out : null;
-  const workedMinutes = pairs.reduce((s, p) => s + p.minutes, 0);
+  const rawMinutes = pairs.reduce((s, p) => s + p.minutes, 0);
+  // Lunch deduction: only when punched work spans the whole lunch window (first IN ≤ lunch start, last OUT ≥ lunch end).
+  // Lunch punched out/in in the gap is already excluded; any shortfall of the gap vs the lunch length is deducted.
+  const plan = lunchPlan(cfg.shiftStart, cfg.shiftEnd, cfg.lunchMinutes ?? null, cfg.lunchStart ?? null);
+  let lunchDeducted = 0;
+  if (pairs.length && plan.lunch > 0) {
+    const inMin = secOfHms(pairs[0].in) / 60;
+    const outMin = secOfHms(pairs[pairs.length - 1].out) / 60;
+    if (inMin <= plan.start && outMin >= plan.end) {
+      const gap = pairs.slice(1).reduce((s, p, i) => s + (p.inEpoch - pairs[i].outEpoch) / 60000, 0);
+      lunchDeducted = Math.max(0, plan.lunch - gap);
+    }
+  }
+  const workedMinutes = Math.max(0, rawMinutes - lunchDeducted);
   const breakMinutes = pairs.length > 1
     ? pairs.slice(1).reduce((s, p, i) => s + (p.inEpoch - pairs[i].outEpoch) / 60000, 0)
     : 0;
@@ -209,9 +239,9 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
   const startSec = startMin * 60, endSec = endMin * 60;
   const lateExact = firstIn ? Math.max(0, (secOf(firstIn) - startSec) / 60) : 0;
   const lateByMinutes = Math.floor(lateExact);
-  const lateMinutes = Math.max(0, Math.floor(lateExact - cfg.graceMinutes));
+  const lateMinutes = offDay ? 0 : Math.max(0, Math.floor(lateExact - cfg.graceMinutes));
   const earlyExact = lastOut ? Math.max(0, (endSec - secOf(lastOut)) / 60) : 0;
-  const earlyMinutes = Math.max(0, Math.floor(earlyExact - cfg.graceMinutes));
+  const earlyMinutes = (!offDay && lastOut) ? Math.max(0, Math.floor(earlyExact - cfg.graceMinutes)) : 0;
 
   // Overtime = sum of work intervals that extend past shift end, only when day is clean.
   let otMinutes = 0;
@@ -224,7 +254,7 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
   if (otMinutes > 0 && otMinutes < cfg.minOtMinutes) otMinutes = 0;
   const otEligible = !needsReview && otMinutes > 0;
 
-  let status = 'PRESENT';
+  let status = offDay ? (pairs.length ? 'OFF_DAY_WORK' : 'OFF_DAY') : 'PRESENT';
   if (needsReview) status = 'REVIEW';
   else if (pairs.length === 0) status = 'ABSENT';
   else if (lateMinutes > 0 && earlyMinutes > 0) status = 'LATE + EARLY';
@@ -232,7 +262,7 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
   else if (earlyMinutes > 0) status = 'EARLY';
   // Half day: punched work inside the ±10% band around 50% of the shift's total hours counts as HALF_DAY.
   // Lunch is not deducted for half days. Outside this band, actual worked hours are counted.
-  const hb = halfDayBand(cfg.shiftStart, cfg.shiftEnd);
+  const hb = halfDayBand(cfg.shiftStart, cfg.shiftEnd, cfg.lunchMinutes ?? null, cfg.lunchStart ?? null);
   if (!needsReview && pairs.length && workedMinutes >= hb.min && workedMinutes <= hb.max
       && ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY'].includes(status)) status = 'HALF_DAY';
   if (otEligible && status === 'PRESENT') status = 'OVERTIME';

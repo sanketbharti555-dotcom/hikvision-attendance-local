@@ -103,17 +103,17 @@ test('monthly summary percentages and OT hours', () => {
   assert.equal(s.latePercent, 50);
   assert.equal(s.approvedOtHours, 1);
 });
-
-test('half day band ±10% of shift hours', () => {
-  const D = '2026-12-07';
-  assert.equal(resolveDay({ date: D, punches: [p('14:00:00'), p('18:30:00')] }).status, 'HALF_DAY');
-  assert.notEqual(resolveDay({ date: D, punches: [p('14:00:00'), p('17:30:00')] }).status, 'HALF_DAY');
-});
-test('half day band edges (243–297 min)', () => {
+test('half day band 216–264 min (9h shift, 1h lunch)', () => {
   const D = '2026-12-07';
   const st = (a, b) => resolveDay({ date: D, punches: [p(a), p(b)] }).status;
-  assert.notEqual(st('14:00:00', '18:02:00'), 'HALF_DAY');
-  assert.equal(st('14:00:00', '18:03:00'), 'HALF_DAY');
-  assert.equal(st('14:00:00', '18:57:00'), 'HALF_DAY');
-  assert.notEqual(st('14:00:00', '18:58:00'), 'HALF_DAY');
+  assert.equal(st('14:00:00', '18:00:00'), 'HALF_DAY');
+  assert.notEqual(st('14:00:00', '17:35:00'), 'HALF_DAY');
+  assert.equal(st('14:00:00', '17:36:00'), 'HALF_DAY');
+  assert.equal(st('14:00:00', '18:24:00'), 'HALF_DAY');
+  assert.notEqual(st('14:00:00', '18:25:00'), 'HALF_DAY');
+});
+test('lunch deduction for a full day and for a gap punch', () => {
+  const D = '2026-12-07';
+  assert.equal(resolveDay({ date: D, punches: [p('10:00:00'), p('19:00:00')] }).workedMinutes, 480);
+  assert.equal(resolveDay({ date: D, punches: [p('10:00:00'), p('13:30:00'), p('14:30:00'), p('19:00:00')] }).workedMinutes, 480);
 });

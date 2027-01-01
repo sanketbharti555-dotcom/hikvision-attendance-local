@@ -5,6 +5,8 @@ export const DEFAULT_RULE = Object.freeze({
   punch_in: '10:00', punch_out: '19:00', tolerance_mode: 'duration',
   tolerance_minutes: 15, window_start: null, window_end: null,
   weekly_off_json: '[0]', // Sunday
+  lunch_minutes: null, // null = auto (60 min if shift ≥ 9 h)
+  lunch_start: null,   // null = 13:00
 });
 
 export const WEIGHTS = Object.freeze({ attendance: 40, punctuality: 25, efficiency: 20, kpi: 15 });
@@ -51,7 +53,7 @@ export function effectiveRule({ rule = DEFAULT_RULE, specials = [], date, holida
     grace = 0;
   }
   return {
-    policy: { shiftStart, shiftEnd, graceMinutes: Math.max(0, grace) },
+    policy: { shiftStart, shiftEnd, graceMinutes: Math.max(0, grace), lunchMinutes: rule.lunch_minutes ?? null, lunchStart: rule.lunch_start || null },
     isOffDay, offReason: isHoliday ? 'HOLIDAY' : isWeeklyOff ? 'WEEKLY_OFF' : null,
     source: special ? (special.match_type === 'date' ? 'SPECIAL_DATE' : 'SPECIAL_WEEKDAY') : (rule.tolerance_mode === 'window' ? 'WINDOW_RULE' : 'RULE'),
     shiftStart, shiftEnd,
