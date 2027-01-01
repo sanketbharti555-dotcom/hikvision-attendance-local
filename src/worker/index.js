@@ -3,7 +3,7 @@
  * Serves the static UI from src/ui (via [assets]) and JSON APIs under /api/*.
  * All data lives in D1 (private). Nothing here is public except the code itself.
  */
-import { summarizeDays, DEFAULT_POLICY } from '../shared/engine.js';
+import { summarizeDays, presentDaysOf, DEFAULT_POLICY } from '../shared/engine.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { rowToDay, recomputeDay } from './day.js';
 import { liveContext, liveDay, windowDates, todayIst } from './live.js';
@@ -106,7 +106,8 @@ export default {
         const resolved = dates.map((d) => liveDay(ctx, d));
         const summary = summarizeDays(resolved);
         // Calendar-aware counts: only days with punches are "present"; leave/holiday/weekly-off are not absences
-        summary.presentDays = resolved.filter((d) => d.pairs.length > 0).length;
+        summary.presentDays = presentDaysOf(resolved);
+        summary.halfDays = resolved.filter((d) => d.status === 'HALF_DAY').length;
         summary.leaveDays = resolved.filter((d) => d.status === 'LEAVE').length;
         summary.holidayDays = resolved.filter((d) => d.status === 'HOLIDAY').length;
         summary.weeklyOffDays = resolved.filter((d) => d.status === 'WEEKLY_OFF').length;

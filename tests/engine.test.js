@@ -103,3 +103,9 @@ test('monthly summary percentages and OT hours', () => {
   assert.equal(s.latePercent, 50);
   assert.equal(s.approvedOtHours, 1);
 });
+
+test('half day band 3h45m–5h', () => {
+  const D = '2026-12-07';
+  assert.equal(resolveDay({ date: D, punches: [p('14:00:00'), p('18:00:00')] }).status, 'HALF_DAY');
+  assert.notEqual(resolveDay({ date: D, punches: [p('14:00:00'), p('17:30:00')] }).status, 'HALF_DAY');
+});
