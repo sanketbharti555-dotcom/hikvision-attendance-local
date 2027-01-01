@@ -45,6 +45,7 @@
         <select id="monthSelect" aria-label="Month"></select>
         <select id="weekSelect" aria-label="Week"></select>
         <button id="refreshBtn" type="button" title="Refresh">↻</button>
+        <button id="themeBtn" type="button" title="Switch theme">☀️ Light</button>
         <button id="logoutBtn" type="button">Logout</button>
       </div>
     </header>
@@ -96,6 +97,30 @@
       </div>
     </section>
   </main>
+
+<div id="reviewModal" class="modal" hidden>
+  <form id="reviewForm" class="modal-card">
+    <h2>Request Admin Review <span id="rvDate" class="muted small"></span></h2>
+    <label>What needs review?
+      <select id="rvType">
+        <option value="Missing punch">Missing punch (IN or OUT not recorded)</option>
+        <option value="Wrong punch time">Wrong punch time</option>
+        <option value="Other">Other</option>
+      </select>
+    </label>
+    <p class="muted small">Punches recorded: <span id="rvCurrent">—</span></p>
+    <div id="rvPairs" class="pairs-edit"></div>
+    <button type="button" id="rvAddPair" class="ghost">+ Add pair</button>
+    <label>Note <span class="muted small">(auto-filled, you can edit)</span>
+      <textarea id="rvNote" rows="3"></textarea>
+    </label>
+    <p id="rvError" class="error" hidden></p>
+    <div class="modal-actions">
+      <button type="button" id="rvCancel">Cancel</button>
+      <button type="submit" class="primary" id="rvSubmit">Send to Admin</button>
+    </div>
+  </form>
+</div>
 
 <script type="module" src="./app.js"></script>
 </body>

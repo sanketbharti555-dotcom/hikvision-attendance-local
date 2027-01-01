@@ -39,9 +39,9 @@ const CARD_DEFS = [
   { key: 'review', label: 'Needs Review', tone: '#fb923c', glow: 'rgba(251,146,60,.22)', suffix: '',
     value: (s) => s.reviewDays, hint: () => 'Tap to confirm punches',
     progress: (s) => (s.totalDays ? (s.reviewDays / s.totalDays) * 100 : 0), match: (d) => d.needsReview },
-  { key: 'absent', label: 'Absent', tone: '#f87171', glow: 'rgba(248,113,113,.18)', suffix: '',
-    value: (s) => s.absentDays, hint: () => 'No punches recorded',
-    progress: (s) => (s.totalDays ? (s.absentDays / s.totalDays) * 100 : 0), match: (d) => d.status === 'ABSENT' },
+  { key: 'absent', label: 'Leave', tone: '#f87171', glow: 'rgba(248,113,113,.18)', suffix: '',
+    value: (s) => s.leaveDays || 0, hint: () => 'Approved or not punched',
+    progress: (s) => (s.totalDays ? ((s.leaveDays || 0) / s.totalDays) * 100 : 0), match: (d) => d.status === 'LEAVE' },
 ];
 
 function animateNumber(el, target, suffix = '') {
@@ -261,12 +261,7 @@ async function showDay(date) {
         <span>→</span>
         <input data-i="${i}" data-k="out" value="${String(pr.out).slice(11, 16)}" aria-label="Out time" />
       </div>`).join('');
-    $('requestReviewBtn').onclick = async () => {
-      await api('/api/review-request', { method: 'POST', body: JSON.stringify({ date, pairs, reason: day.suggestion?.description || 'Punch correction' }) });
-      alert('Sent to Admin Review Queue.');
-      $('requestReviewBtn').textContent = 'Request Sent ✓';
-      $('requestReviewBtn').disabled = true;
-    };
+    $('requestReviewBtn').onclick = () => openReview(date, day);
     $('confirmBtn').onclick = async () => {
       const edited = pairs.map((pr, i) => {
         const inn = $('suggestedPairs').querySelector(`input[data-i="${i}"][data-k="in"]`).value;
@@ -285,6 +280,68 @@ async function showDay(date) {
   };
   $('dayDetail').scrollIntoView({ behavior: 'smooth' });
 }
+
+// ---------- Review request modal ----------
+let rvRows = [], rvDate = '', rvNoteTouched = false;
+const hm = (iso) => (iso ? String(iso).slice(11, 16) : '');
+const isoAt = (date, t) => (t ? `${date}T${t}:00+05:30` : null);
+function rvAutoNote() {
+  const parts = rvRows.filter((r) => r.in || r.out).map((r, i) => `Pair ${i + 1}: IN ${r.in || '—'} · OUT ${r.out || '—'}`);
+  return `${$('rvType').value} on ${rvDate}. ${parts.join('; ')}. Employee requests admin confirmation.`;
+}
+function rvRender() {
+  $('rvPairs').innerHTML = rvRows.map((r, i) => `
+    <div class="pair-row"><span>Pair ${i + 1}</span>
+      <input data-i="${i}" data-k="in" type="time" value="${r.in}" aria-label="IN time" />
+      <span>→</span>
+      <input data-i="${i}" data-k="out" type="time" value="${r.out}" aria-label="OUT time" />
+      <button type="button" data-rm="${i}" class="ghost" title="Remove">✕</button>
+    </div>`).join('') || '<p class="muted small">No punches. Add a pair with the times you want reviewed.</p>';
+  $('rvPairs').querySelectorAll('input').forEach((el) => el.oninput = () => {
+    rvRows[+el.dataset.i][el.dataset.k] = el.value; if (!rvNoteTouched) $('rvNote').value = rvAutoNote();
+  });
+  $('rvPairs').querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { rvRows.splice(+b.dataset.rm, 1); rvRender(); if (!rvNoteTouched) $('rvNote').value = rvAutoNote(); });
+}
+function openReview(date, day) {
+  rvDate = date;
+  const base = day.suggestion?.suggestedPairs?.length ? day.suggestion.suggestedPairs : (day.pairs || []);
+  rvRows = base.map((p) => ({ in: hm(p.in), out: hm(p.out) }));
+  if (!rvRows.length) rvRows = [{ in: '', out: '' }];
+  $('rvDate').textContent = date;
+  $('rvCurrent').textContent = (day.pairs || []).length ? day.pairs.map((p) => `${hm(p.in)}→${hm(p.out)}`).join(', ') : 'none';
+  $('rvType').value = day.suggestion ? 'Missing punch' : 'Other';
+  rvNoteTouched = false; $('rvError').hidden = true; $('rvSubmit').disabled = false;
+  rvRender(); $('rvNote').value = rvAutoNote();
+  $('reviewModal').hidden = false;
+}
+$('rvType').onchange = () => { if (!rvNoteTouched) $('rvNote').value = rvAutoNote(); };
+$('rvNote').oninput = () => { rvNoteTouched = true; };
+$('rvAddPair').onclick = () => { rvRows.push({ in: '', out: '' }); rvRender(); };
+$('rvCancel').onclick = () => { $('reviewModal').hidden = true; };
+$('reviewModal').addEventListener('click', (e) => { if (e.target.id === 'reviewModal') $('reviewModal').hidden = true; });
+$('reviewForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pairs = rvRows.filter((r) => r.in || r.out).map((r) => ({ in: isoAt(rvDate, r.in), out: isoAt(rvDate, r.out) }));
+  if (!pairs.length) { $('rvError').textContent = 'Add at least one IN or OUT time.'; $('rvError').hidden = false; return; }
+  $('rvSubmit').disabled = true;
+  try {
+    await api('/api/review-request', { method: 'POST', body: JSON.stringify({ date: rvDate, pairs, type: $('rvType').value, note: $('rvNote').value.trim() }) });
+    $('reviewModal').hidden = true;
+    $('requestReviewBtn').textContent = 'Request Sent ✓'; $('requestReviewBtn').disabled = true;
+    alert('Sent to Admin Review Queue.');
+  } catch (err) {
+    $('rvError').textContent = `Could not send: ${err.message}`; $('rvError').hidden = false; $('rvSubmit').disabled = false;
+  }
+});
+
+// ---------- Theme ----------
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem('hv_theme', t);
+  $('themeBtn').textContent = t === 'light' ? '🌙 Dark' : '☀️ Light';
+}
+$('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+applyTheme(localStorage.getItem('hv_theme') === 'light' ? 'light' : 'dark');
 
 // ---------- Carousel drag / arrows ----------
 let dragStart = 0, dragLeft = 0, dragMoved = false;

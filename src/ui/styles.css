@@ -1,5 +1,5 @@
 :root {
-  --bg: #090f1e; --card: rgba(30, 41, 59, .78); --card2: rgba(11, 18, 32, .9);
+  --bg: #090f1e; --card: rgba(30, 41, 59, .78); --card2: var(--input);
   --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --violet: #a78bfa;
   --good: #34d399; --warn: #fbbf24; --bad: #f87171; --radius: 16px;
 }
@@ -26,7 +26,7 @@ button { cursor: pointer; }
 button:hover, select:hover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, .12); }
 button:active { transform: scale(.96); }
 button.primary { background: linear-gradient(135deg, var(--accent), var(--violet)); color: #061322; font-weight: 700; border: none; }
-.topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px; background: rgba(11, 18, 32, .86); border-bottom: 1px solid rgba(148, 163, 184, .18); backdrop-filter: blur(16px); position: sticky; top: 0; z-index: 10; }
+.topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px; background: var(--topbar); border-bottom: 1px solid rgba(148, 163, 184, .18); backdrop-filter: blur(16px); position: sticky; top: 0; z-index: 10; }
 .identity { display: flex; align-items: center; gap: 12px; }
 .avatar { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #061322; }
 .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -34,7 +34,7 @@ button.primary { background: linear-gradient(135deg, var(--accent), var(--violet
 
 /* ---------- Swipeable stat card carousel ---------- */
 .carousel-section { display: flex; align-items: center; gap: 8px; padding: 18px 8px 6px; position: relative; }
-.nav-btn { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; font-size: 22px; line-height: 1; padding: 0; background: rgba(30, 41, 59, .9); opacity: .9; }
+.nav-btn { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; font-size: 22px; line-height: 1; padding: 0; background: var(--tab); opacity: .9; }
 .cards { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 8px 6px 16px; flex: 1; scrollbar-width: none; cursor: grab; }
 .cards::-webkit-scrollbar { display: none; }
 .cards.dragging { cursor: grabbing; scroll-behavior: auto; scroll-snap-type: none; }
@@ -80,3 +80,24 @@ tbody tr:hover { background: rgba(56, 189, 248, .08); }
 .pair-row input { width: 110px; }
 @media (max-width: 640px) { .topbar { align-items: flex-start; } .stat { flex-basis: 190px; } .nav-btn { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* ---- Theme tokens ---- */
+:root { --tab: rgba(30,41,59,.9); --topbar: rgba(11,18,32,.86); --input: rgba(11,18,32,.9); --shadow: rgba(0,0,0,.25); }
+:root[data-theme="light"] {
+  --bg: #eef2f7; --card: rgba(255,255,255,.96); --card2: #ffffff;
+  --text: #0f172a; --muted: #475569; --accent: #0369a1; --violet: #6d28d9;
+  --good: #047857; --warn: #b45309; --bad: #b91c1c;
+  --tab: #ffffff; --topbar: rgba(255,255,255,.94); --input: #ffffff; --shadow: rgba(15,23,42,.08);
+}
+:root[data-theme="light"] .ambient span { opacity: .12; }
+:root[data-theme="light"] .card { border-color: rgba(15,23,42,.12); }
+:root[data-theme="light"] .pill, :root[data-theme="light"] .chip { color: var(--text); }
+
+/* ---- Review modal ---- */
+.modal { position: fixed; inset: 0; background: rgba(2,6,23,.55); display: grid; place-items: center; padding: 16px; z-index: 50; }
+.modal[hidden] { display: none; }
+.modal-card { width: min(520px,100%); max-height: 90vh; overflow: auto; background: var(--card2); border: 1px solid rgba(148,163,184,.3); border-radius: var(--radius); padding: 18px; display: grid; gap: 12px; box-shadow: 0 20px 50px var(--shadow); }
+.modal-card h2 { margin: 0; }
+.modal-card textarea { font: inherit; border-radius: 10px; border: 1px solid rgba(148,163,184,.35); background: var(--input); color: var(--text); padding: 9px 12px; resize: vertical; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+button.ghost { background: transparent; }

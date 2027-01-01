@@ -6,6 +6,7 @@
 import { summarizeDays, DEFAULT_POLICY } from '../shared/engine.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { rowToDay, recomputeDay } from './day.js';
+import { liveContext, liveDay, windowDates, todayIst } from './live.js';
 import { syncFromSheet } from './sync.js';
 import { isRosterActive } from './roster.js';
 
@@ -95,50 +96,37 @@ export default {
         const year = url.searchParams.get('year');   // YYYY
         const from = url.searchParams.get('from');   // YYYY-MM-DD (weekly)
         const to = url.searchParams.get('to');       // YYYY-MM-DD (weekly)
-        let rows;
-        if (from && to) {
-          rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND work_date >= ? AND work_date <= ? ORDER BY work_date')
-            .bind(user.employee_id, from, to).all();
-        } else if (month) {
-          rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND substr(work_date,1,7) = ? ORDER BY work_date')
-            .bind(user.employee_id, month).all();
-        } else if (year) {
-          rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND substr(work_date,1,4) = ? ORDER BY work_date')
-            .bind(user.employee_id, year).all();
-        } else {
-          rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? ORDER BY work_date DESC LIMIT 90')
-            .bind(user.employee_id).all();
-        }
-        const resolved = [];
-        for (const r of rows.results || []) resolved.push(await rowToDay(r));
-        // Holidays (shared calendar from admin): a holiday with no punch is HOLIDAY, never ABSENT
-        if (resolved.length) {
-          const dates = resolved.map((d) => d.date).sort();
-          const hol = await env.DB.prepare('SELECT date, name FROM holidays WHERE date >= ? AND date <= ?').bind(dates[0], dates[dates.length - 1]).all();
-          const holMap = Object.fromEntries((hol.results || []).map((h) => [h.date, h.name]));
-          for (const d of resolved) {
-            if (holMap[d.date] && d.status === 'ABSENT') { d.status = 'HOLIDAY'; d.holidayName = holMap[d.date]; }
-            else if (holMap[d.date]) d.holidayName = holMap[d.date];
-          }
-        }
+        let f, t;
+        if (from && to) { f = from; t = to; }
+        else if (month) { const [y, m] = month.split('-').map(Number); f = `${month}-01`; t = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; }
+        else if (year) { f = `${year}-01-01`; t = `${year}-12-31`; }
+        else { t = todayIst(); const d = new Date(`${t}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 89); f = d.toISOString().slice(0, 10); }
+        const dates = windowDates(f, t);
+        const ctx = await liveContext(env, user.employee_id, f, t);
+        const resolved = dates.map((d) => liveDay(ctx, d));
         const summary = summarizeDays(resolved);
+        // Calendar-aware counts: only days with punches are "present"; leave/holiday/weekly-off are not absences
+        summary.presentDays = resolved.filter((d) => d.pairs.length > 0).length;
+        summary.leaveDays = resolved.filter((d) => d.status === 'LEAVE').length;
+        summary.holidayDays = resolved.filter((d) => d.status === 'HOLIDAY').length;
+        summary.weeklyOffDays = resolved.filter((d) => d.status === 'WEEKLY_OFF').length;
+        summary.absentDays = 0;
         const approved = await env.DB.prepare(`SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'`)
           .bind(user.employee_id).first();
         summary.approvedOtHours = Math.round(((approved?.mins || 0) / 60) * 10) / 10;
         const avail = await env.DB.prepare('SELECT MIN(work_date) AS minDate, MAX(work_date) AS maxDate FROM daily_attendance WHERE employee_id = ?')
           .bind(user.employee_id).first();
-        return json({ summary, days: resolved, available: avail }, 200, CORS);
+        return json({ summary, days: resolved, available: avail, rule: ctx.rule ? { punchIn: ctx.rule.punch_in, punchOut: ctx.rule.punch_out, toleranceMinutes: ctx.rule.tolerance_minutes, weeklyOff: ctx.rule.weekly_off_json } : null, range: { from: f, to: t } }, 200, CORS);
       }
 
       // ---- Day detail ----
       if (path === '/api/day') {
         const date = url.searchParams.get('date');
-        const row = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND work_date = ?')
-          .bind(user.employee_id, date).first();
-        if (!row) return json({ error: 'No record for this date' }, 404, CORS);
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: 'date required' }, 400, CORS);
+        const ctx = await liveContext(env, user.employee_id, date, date);
         const punches = await env.DB.prepare('SELECT date_time, event_type, verify_mode, device_name FROM raw_punches WHERE employee_id = ? AND ist_date = ? ORDER BY date_time')
           .bind(user.employee_id, date).all();
-        return json({ day: await rowToDay(row), punches: punches.results || [] }, 200, CORS);
+        return json({ day: liveDay(ctx, date), punches: punches.results || [] }, 200, CORS);
       }
 
       // ---- Punch correction (one-time Clear/Confirm) ----
@@ -155,12 +143,16 @@ export default {
 
       // ---- Employee -> Admin review request ----
       if (path === '/api/review-request' && request.method === 'POST') {
-        const { date, pairs, reason } = await request.json();
-        if (!date || !Array.isArray(pairs) || !pairs.length) return json({ error: 'date and pairs required' }, 400, CORS);
+        const { date, pairs, reason, type, note } = await request.json();
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(pairs) || !pairs.length) return json({ error: 'date and pairs required' }, 400, CORS);
+        const clean = pairs.map((p) => ({ in: p.in || null, out: p.out || null })).filter((p) => p.in || p.out);
+        if (!clean.length) return json({ error: 'Add at least one IN or OUT time' }, 400, CORS);
         const exists = await env.DB.prepare("SELECT id FROM correction_requests WHERE employee_id = ? AND work_date = ? AND status = 'pending'").bind(user.employee_id, date).first();
         if (exists) return json({ ok: true, alreadyPending: true, id: exists.id }, 200, CORS);
+        const label = String(type || 'Punch correction').slice(0, 40);
+        const text = String(note || reason || '').slice(0, 500);
         const r = await env.DB.prepare("INSERT INTO correction_requests (employee_id, work_date, requested_pairs_json, reason, status) VALUES (?, ?, ?, ?, 'pending')")
-          .bind(user.employee_id, date, JSON.stringify(pairs), reason || 'Punch correction requested by employee').run();
+          .bind(user.employee_id, date, JSON.stringify(clean), text ? `${label}: ${text}` : label).run();
         return json({ ok: true, id: r.meta?.last_row_id }, 200, CORS);
       }
 
