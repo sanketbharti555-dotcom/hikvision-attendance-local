@@ -263,9 +263,12 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null,
   // Half day: punched work inside the ±10% band around 50% of the shift's total hours counts as HALF_DAY.
   // Lunch is not deducted for half days. Outside this band, actual worked hours are counted.
   const hb = halfDayBand(cfg.shiftStart, cfg.shiftEnd, cfg.lunchMinutes ?? null, cfg.lunchStart ?? null);
-  if (!needsReview && pairs.length && workedMinutes >= hb.min && workedMinutes <= hb.max
-      && ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY'].includes(status)) status = 'HALF_DAY';
+  // The ±10% tolerance is limited to 2 half days per month (applied by applyHalfDayQuota).
+  const halfCandidate = !!(!needsReview && pairs.length && workedMinutes >= hb.min && workedMinutes <= hb.max
+      && ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY'].includes(status));
   if (otEligible && status === 'PRESENT') status = 'OVERTIME';
+  const baseStatus = status; // status this day has if it does not use a half-day tolerance
+  if (halfCandidate) status = 'HALF_DAY';
 
   const uniqueFlags = [...new Set(flags)];
   const confidence = needsReview ? 'low' : uniqueFlags.length ? 'medium' : 'high';
@@ -276,18 +279,65 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null,
     firstIn, lastOut, workedMinutes: Math.round(workedMinutes), breakMinutes: Math.round(breakMinutes),
     lateByMinutes, lateMinutes, earlyMinutes, otMinutes: otEligible ? Math.round(otMinutes) : 0,
     rawPunchCount: clean.length, suggestion,
+    halfCandidate, baseStatus, netMinutes: plan.net,
   };
 }
 
 /** Aggregate resolved days into dashboard cards + percentages. */
 /** Present-day weight: a HALF_DAY counts 0.5, any other worked day counts 1. */
 const WORKED_STATUSES = ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY', 'OVERTIME', 'HALF_DAY', 'OFF_DAY_WORK'];
-export function presentDaysOf(days = []) {
-  return days.filter((d) => WORKED_STATUSES.includes(d.status))
-    .reduce((sum, d) => sum + (d.status === 'HALF_DAY' ? 0.5 : 1), 0);
+export const HALF_DAY_TOLERANCE_PER_MONTH = 2;
+
+/**
+ * The ±10% half-day tolerance is used for at most 2 half-day candidates per calendar month (earliest first).
+ * Later candidates keep their normal status and count by actual hours (see hoursDaysOf / dayValueOf).
+ * Idempotent: applying it again to its own output gives the same result.
+ */
+export function applyHalfDayQuota(days = [], perMonth = HALF_DAY_TOLERANCE_PER_MONTH) {
+  const out = days.map((d) => ({ ...d }));
+  const byMonth = new Map();
+  out.forEach((d, idx) => {
+    if (!d.halfCandidate) return;
+    const m = String(d.date).slice(0, 7);
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(idx);
+  });
+  for (const idxs of byMonth.values()) {
+    idxs.sort((a, b) => String(out[a].date).localeCompare(String(out[b].date)));
+    idxs.forEach((idx, n) => {
+      const d = out[idx];
+      if (n < perMonth) { d.status = 'HALF_DAY'; d.quotaUsed = false; }
+      else { d.status = d.baseStatus || 'PRESENT'; d.quotaUsed = true; }
+    });
+  }
+  return out;
 }
 
-export function summarizeDays(days = []) {
+/** Counted value of one worked day for attendance: HALF_DAY = 0.5; a half-ish day past the quota = its actual hours ÷ net hours. */
+export function dayValueOf(d) {
+  if (d.status === 'HALF_DAY') return 0.5;
+  if (d.quotaUsed && d.netMinutes) return Math.min(1, (d.workedMinutes || 0) / d.netMinutes);
+  return 1;
+}
+
+/** Hours-based days = actual worked minutes ÷ net working minutes (per day, summed). Shown on the dashboard card. */
+export function hoursDaysOf(days = []) {
+  return days.filter((d) => WORKED_STATUSES.includes(d.status))
+    .reduce((sum, d) => sum + (d.workedMinutes || 0) / (d.netMinutes || 480), 0);
+}
+
+/** Proper duty days = working days in the period (not weekly off, holiday, or leave). */
+export function dutyDaysOf(days = []) {
+  return days.filter((d) => !String(d.status).startsWith('OFF_DAY') && d.status !== 'LEAVE').length;
+}
+
+export function presentDaysOf(days = []) {
+  return applyHalfDayQuota(days.filter((d) => WORKED_STATUSES.includes(d.status)))
+    .reduce((sum, d) => sum + dayValueOf(d), 0);
+}
+
+export function summarizeDays(rawDays = []) {
+  const days = applyHalfDayQuota(rawDays);
   const total = days.length;
   const present = presentDaysOf(days.filter((d) => !['ABSENT', 'REVIEW'].includes(d.status)));
   const halfDays = days.filter((d) => d.status === 'HALF_DAY').length;
@@ -307,6 +357,9 @@ export function summarizeDays(days = []) {
     overtimePercent: pct(overtime),
     approvedOtHours: Math.round((otMinutes / 60) * 10) / 10,
     avgWorkedHours: present ? Math.round((workedMinutes / present / 60) * 10) / 10 : 0,
+    hoursDays: Math.round(hoursDaysOf(days) * 100) / 100,
+    dutyDays: dutyDaysOf(days),
+    halfDayToleranceUsed: days.filter((d) => d.halfCandidate && d.status === 'HALF_DAY').length,
   };
 }
 
@@ -328,5 +381,6 @@ export function resolveEmployeeRows({ employeeId, rows, policy = {}, corrections
   const days = [...byDate.keys()].sort().map((date) =>
     resolveDay({ date, punches: byDate.get(date), policy, correction: corrections[date] })
   );
-  return { days, summary: summarizeDays(days), anomalies };
+  const quotaDays = applyHalfDayQuota(days);
+  return { days: quotaDays, summary: summarizeDays(quotaDays), anomalies };
 }

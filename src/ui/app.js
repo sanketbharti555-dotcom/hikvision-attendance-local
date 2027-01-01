@@ -85,6 +85,15 @@ const CARD_DEFS = [
   { key: 'absent', label: 'Leave', tone: '#f87171', glow: 'rgba(248,113,113,.18)', suffix: '',
     value: (s) => s.leaveDays || 0, hint: () => 'Approved or not punched',
     progress: (s) => (s.totalDays ? ((s.leaveDays || 0) / s.totalDays) * 100 : 0), match: (d) => d.status === 'LEAVE' },
+  { key: 'halfDays', label: 'Half Days', tone: '#34d399', glow: 'rgba(52,211,153,.18)', suffix: '',
+    value: (s) => s.halfDays || 0, hint: (s) => `Tolerance used ${s.halfDayToleranceUsed || 0}/2 this month`,
+    progress: (s) => (s.totalDays ? ((s.halfDays || 0) / s.totalDays) * 100 : 0), match: (d) => d.status === 'HALF_DAY' },
+  { key: 'hoursDays', label: 'Hours-Based Days', tone: '#38bdf8', glow: 'rgba(56,189,248,.18)', suffix: '',
+    value: (s) => Number(s.hoursDays || 0).toFixed(2), hint: () => 'Actual hours ÷ net working hours',
+    progress: (s) => (s.dutyDays ? Math.min(100, ((s.hoursDays || 0) / s.dutyDays) * 100) : 0), match: (d) => (d.workedMinutes || 0) > 0 },
+  { key: 'dutyDays', label: 'Proper Duty Days', tone: '#a78bfa', glow: 'rgba(167,139,250,.18)', suffix: '',
+    value: (s) => s.dutyDays || 0, hint: () => 'Working days in this period',
+    progress: () => 100, match: (d) => !String(d.status).startsWith('OFF_DAY') && d.status !== 'LEAVE' },
 ];
 
 function animateNumber(el, target, suffix = '') {

@@ -99,7 +99,7 @@ export function rankingFormula() {
   return {
     weights: { attendance: w.attendance, punctuality: w.punctuality, efficiency: w.efficiency, kpi: w.kpi },
     steps: [
-      `Attendance % = present days ÷ (working days − approved leave) × 100 (capped at 100). Half day = 0.5 present day.`,
+      `Attendance % = present days ÷ (working days − approved leave) × 100 (capped at 100). Half day = 0.5 present day; a half day is net hours ÷ 2 ±10%, allowed for 2 days per month. Later half-ish days count their actual hours.`,
       `Punctuality % = 100 − (late days ÷ present days × 100). Late = arrived after shift start + 5 min tolerance.`,
       `Efficiency % = 100 − (early-leave days ÷ present days × 100). Early = left before shift end − 5 min tolerance.`,
       `KPI = approved OT hours × 10 + 70 (if any present day), capped at 100.`,

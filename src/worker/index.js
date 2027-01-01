@@ -3,7 +3,7 @@
  * Serves the static UI from src/ui (via [assets]) and JSON APIs under /api/*.
  * All data lives in D1 (private). Nothing here is public except the code itself.
  */
-import { summarizeDays, presentDaysOf, DEFAULT_POLICY } from '../shared/engine.js';
+import { summarizeDays, presentDaysOf, applyHalfDayQuota, DEFAULT_POLICY } from '../shared/engine.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { rowToDay, recomputeDay } from './day.js';
 import { liveContext, liveDay, windowDates, todayIst } from './live.js';
@@ -104,7 +104,7 @@ export default {
         else { t = todayIst(); const d = new Date(`${t}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 89); f = d.toISOString().slice(0, 10); }
         const dates = windowDates(f, t);
         const ctx = await liveContext(env, user.employee_id, f, t);
-        const resolved = dates.map((d) => liveDay(ctx, d));
+        const resolved = applyHalfDayQuota(dates.map((d) => liveDay(ctx, d)));
         const summary = summarizeDays(resolved);
         // Calendar-aware counts: only days with punches are "present"; leave/holiday/weekly-off are not absences
         summary.presentDays = presentDaysOf(resolved);
