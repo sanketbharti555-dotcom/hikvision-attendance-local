@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #090f1e; --card: rgba(30, 41, 59, .78); --card2: var(--input);
   --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --violet: #a78bfa;
@@ -38,7 +39,7 @@ button.primary { background: linear-gradient(135deg, var(--accent), var(--violet
 .cards { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 8px 6px 16px; flex: 1; scrollbar-width: none; cursor: grab; }
 .cards::-webkit-scrollbar { display: none; }
 .cards.dragging { cursor: grabbing; scroll-behavior: auto; scroll-snap-type: none; }
-.stat { flex: 0 0 218px; scroll-snap-align: start; position: relative; overflow: hidden; background: linear-gradient(145deg, rgba(30, 41, 59, .95), rgba(15, 23, 42, .95)); border: 1px solid rgba(148, 163, 184, .22); border-radius: var(--radius); padding: 16px; cursor: pointer; animation: cardIn .5s both; animation-delay: calc(var(--i) * 55ms); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s, box-shadow .25s; }
+.stat { flex: 0 0 218px; scroll-snap-align: start; position: relative; overflow: hidden; background: linear-gradient(145deg, var(--bg-grad-a), var(--bg-grad-b)); border: 1px solid rgba(148, 163, 184, .22); border-radius: var(--radius); padding: 16px; cursor: pointer; animation: cardIn .5s both; animation-delay: calc(var(--i) * 55ms); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s, box-shadow .25s; }
 @keyframes cardIn { from { opacity: 0; transform: translateY(18px) scale(.94); } to { opacity: 1; transform: none; } }
 .stat::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 85% 15%, var(--glow, rgba(56,189,248,.22)), transparent 60%); opacity: .8; pointer-events: none; }
 .stat::after { content: ''; position: absolute; top: -60%; left: -60%; width: 60%; height: 220%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent); transform: rotate(25deg); transition: left .55s ease; pointer-events: none; }
@@ -82,12 +83,12 @@ tbody tr:hover { background: rgba(56, 189, 248, .08); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 
 /* ---- Theme tokens ---- */
-:root { --tab: rgba(30,41,59,.9); --topbar: rgba(11,18,32,.86); --input: rgba(11,18,32,.9); --shadow: rgba(0,0,0,.25); }
+:root { --bg-grad-a: rgba(30,41,59,.95); --bg-grad-b: rgba(15,23,42,.95); --tab: rgba(30,41,59,.9); --topbar: rgba(11,18,32,.86); --input: rgba(11,18,32,.9); --shadow: rgba(0,0,0,.25); }
 :root[data-theme="light"] {
   --bg: #eef2f7; --card: rgba(255,255,255,.96); --card2: #ffffff;
   --text: #0f172a; --muted: #475569; --accent: #0369a1; --violet: #6d28d9;
   --good: #047857; --warn: #b45309; --bad: #b91c1c;
-  --tab: #ffffff; --topbar: rgba(255,255,255,.94); --input: #ffffff; --shadow: rgba(15,23,42,.08);
+  --bg-grad-a: #ffffff; --bg-grad-b: #f1f5f9; --tab: #ffffff; --topbar: rgba(255,255,255,.94); --input: #ffffff; --shadow: rgba(15,23,42,.08);
 }
 :root[data-theme="light"] .ambient span { opacity: .12; }
 :root[data-theme="light"] .card { border-color: rgba(15,23,42,.12); }

@@ -287,7 +287,8 @@ const hm = (iso) => (iso ? String(iso).slice(11, 16) : '');
 const isoAt = (date, t) => (t ? `${date}T${t}:00+05:30` : null);
 function rvAutoNote() {
   const parts = rvRows.filter((r) => r.in || r.out).map((r, i) => `Pair ${i + 1}: IN ${r.in || '—'} · OUT ${r.out || '—'}`);
-  return `${$('rvType').value} on ${rvDate}. ${parts.join('; ')}. Employee requests admin confirmation.`;
+  const detail = parts.length ? ` ${parts.join('; ')}.` : ' No punch times entered yet.';
+  return `${$('rvType').value} on ${rvDate}.${detail} Employee requests admin confirmation.`;
 }
 function rvRender() {
   $('rvPairs').innerHTML = rvRows.map((r, i) => `
