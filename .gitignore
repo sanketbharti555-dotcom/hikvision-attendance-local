@@ -1,0 +1,25 @@
+# Private data — NEVER commit
+private/
+*.csv
+*.xlsx
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Tokens / credentials
+*.pem
+*.key
+*token*
+!docs/TOKEN_SAFETY.md
+
+# Dependencies & build output
+node_modules/
+dist/
+.wrangler/
+.coverage/
+coverage/

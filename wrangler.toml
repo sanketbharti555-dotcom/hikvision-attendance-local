@@ -1,0 +1,17 @@
+name = "hidden-vision-attendance"
+main = "src/worker/index.js"
+compatibility_date = "2025-01-01"
+
+# Cloudflare Pages serves src/ui as static assets; the Worker handles /api/*
+[assets]
+directory = "src/ui"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "attendance-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Secrets are set with: wrangler secret put JWT_SECRET / ADMIN_KEY
+# Never put secrets in this file.

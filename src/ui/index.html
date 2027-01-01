@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hidden Vision — Attendance Dashboard</title>
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main id="loginView" class="login-wrap">
+    <form id="loginForm" class="card login-card">
+      <h1>Hidden Vision</h1>
+      <p class="muted">Attendance Dashboard</p>
+      <label>Employee ID
+        <input id="employeeId" autocomplete="username" placeholder="e.g. TPC2414AP" required />
+      </label>
+      <label>Password <span class="muted">(if set)</span>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Optional" />
+      </label>
+      <button type="submit" class="primary">Login</button>
+      <p id="loginError" class="error" hidden></p>
+      <p class="muted small">Only active employees can sign in. Resigned accounts are blocked.</p>
+    </form>
+  </main>
+
+  <main id="appView" hidden>
+    <header class="topbar">
+      <div>
+        <strong id="userName">—</strong>
+        <span id="userMeta" class="muted">—</span>
+      </div>
+      <div class="topbar-actions">
+        <select id="modeSelect" aria-label="View mode">
+          <option value="month">Monthly</option>
+          <option value="year">Yearly</option>
+        </select>
+        <input id="monthInput" type="month" aria-label="Month" />
+        <input id="yearInput" type="number" min="2024" max="2035" aria-label="Year" hidden />
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="logoutBtn" type="button">Logout</button>
+      </div>
+    </header>
+
+    <section class="cards" id="cards"></section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Late vs Early (%)</h2>
+        <div id="chart" class="chart"></div>
+      </div>
+      <div class="card">
+        <h2>Needs Review</h2>
+        <div id="reviewList" class="review-list"><p class="muted">No pending items 🎉</p></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Attendance Report</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Status</th><th>First IN</th><th>Last OUT</th><th>Worked</th><th>Late</th><th>Early</th><th>OT</th><th></th></tr>
+          </thead>
+          <tbody id="reportBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="dayDetail" hidden>
+      <h2>Punch Timeline — <span id="detailDate"></span></h2>
+      <div id="timeline" class="timeline"></div>
+      <div id="suggestionBox" hidden>
+        <h3>Clear / Confirm this day</h3>
+        <p id="suggestionText" class="muted"></p>
+        <div id="suggestedPairs" class="pairs-edit"></div>
+        <button id="confirmBtn" class="primary" type="button">Confirm &amp; Save</button>
+        <button id="otRequestBtn" type="button" hidden>Request OT Approval</button>
+      </div>
+    </section>
+  </main>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
