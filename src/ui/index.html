@@ -7,8 +7,11 @@
 <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div class="ambient" aria-hidden="true"><span></span><span></span></div>
+
   <main id="loginView" class="login-wrap">
     <form id="loginForm" class="card login-card">
+      <div class="brand-mark">HV</div>
       <h1>Hidden Vision</h1>
       <p class="muted">Attendance Dashboard</p>
       <label>Employee ID
@@ -25,37 +28,51 @@
 
   <main id="appView" hidden>
     <header class="topbar">
-      <div>
-        <strong id="userName">—</strong>
-        <span id="userMeta" class="muted">—</span>
+      <div class="identity">
+        <div class="avatar" id="userAvatar">—</div>
+        <div>
+          <strong id="userName">—</strong>
+          <div id="userMeta" class="muted small">—</div>
+        </div>
       </div>
       <div class="topbar-actions">
         <select id="modeSelect" aria-label="View mode">
-          <option value="month">Monthly</option>
-          <option value="year">Yearly</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly" selected>Monthly</option>
+          <option value="yearly">Yearly</option>
         </select>
-        <input id="monthInput" type="month" aria-label="Month" />
-        <input id="yearInput" type="number" min="2024" max="2035" aria-label="Year" hidden />
-        <button id="refreshBtn" type="button">Refresh</button>
+        <select id="yearSelect" aria-label="Year"></select>
+        <select id="monthSelect" aria-label="Month"></select>
+        <select id="weekSelect" aria-label="Week"></select>
+        <button id="refreshBtn" type="button" title="Refresh">↻</button>
         <button id="logoutBtn" type="button">Logout</button>
       </div>
     </header>
 
-    <section class="cards" id="cards"></section>
+    <section class="carousel-section" aria-label="Attendance highlights">
+      <button class="nav-btn prev" id="cardsPrev" type="button" aria-label="Previous cards">‹</button>
+      <div class="cards" id="cards"></div>
+      <button class="nav-btn next" id="cardsNext" type="button" aria-label="Next cards">›</button>
+    </section>
+    <div class="carousel-foot">
+      <div class="dots" id="cardDots"></div>
+      <span class="muted small">Swipe or click a card to filter the report</span>
+    </div>
+    <div id="filterChip" class="filter-chip" hidden></div>
 
     <section class="grid-2">
-      <div class="card">
+      <div class="card panel">
         <h2>Late vs Early (%)</h2>
         <div id="chart" class="chart"></div>
       </div>
-      <div class="card">
+      <div class="card panel">
         <h2>Needs Review</h2>
         <div id="reviewList" class="review-list"><p class="muted">No pending items 🎉</p></div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Attendance Report</h2>
+    <section class="card panel">
+      <h2>Attendance Report <span id="reportCount" class="muted small"></span></h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -66,7 +83,7 @@
       </div>
     </section>
 
-    <section class="card" id="dayDetail" hidden>
+    <section class="card panel" id="dayDetail" hidden>
       <h2>Punch Timeline — <span id="detailDate"></span></h2>
       <div id="timeline" class="timeline"></div>
       <div id="suggestionBox" hidden>

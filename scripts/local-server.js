@@ -55,7 +55,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const send = (code, body, type = 'application/json') => {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
-    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    res.end(Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body));
   };
   const body = async () => {
     const chunks = [];
@@ -78,12 +78,15 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/dashboard') {
       const month = url.searchParams.get('month');
       const year = url.searchParams.get('year');
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
       let days = resolveAll(currentUser.employee_id);
-      if (month) days = days.filter((d) => d.date.startsWith(month));
-      if (year) days = days.filter((d) => d.date.startsWith(year));
+      if (from && to) days = days.filter((d) => d.date >= from && d.date <= to);
+      else if (month) days = days.filter((d) => d.date.startsWith(month));
+      else if (year) days = days.filter((d) => d.date.startsWith(year));
       const summary = summarizeDays(days);
       summary.approvedOtHours = Math.round(days.filter((d) => d.otEligible).reduce((s, d) => s + d.otMinutes, 0) / 60 * 10) / 10;
-      return send(200, { summary, days });
+      return send(200, { summary, days, available: { minDate: DATES[0], maxDate: DATES[DATES.length - 1] } });
     }
     if (url.pathname === '/api/day') {
       const date = url.searchParams.get('date');

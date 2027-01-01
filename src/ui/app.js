@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const api = async (path, opts = {}) => {
   const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
   const data = await res.json().catch(() => ({}));
@@ -6,10 +7,103 @@ const api = async (path, opts = {}) => {
   return data;
 };
 const fmtMin = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-const badgeClass = (s) => (s === 'PRESENT' || s === 'OVERTIME' ? 'good' : s === 'REVIEW' ? 'warn' : s === 'ABSENT' ? 'bad' : 'warn');
+const badgeClass = (s) => (s === 'PRESENT' || s === 'OVERTIME' ? 'good' : s === 'ABSENT' ? 'bad' : 'warn');
+const pad = (n) => String(n).padStart(2, '0');
 
 let currentUser = null;
-let selectedDate = null;
+let currentDays = [];
+let activeFilter = null;
+let defaultYear = 2026;
+let defaultMonth = 12;
+let initialized = false;
+
+const CARD_DEFS = [
+  { key: 'present', label: 'Present Days', tone: '#34d399', glow: 'rgba(52,211,153,.22)', suffix: '',
+    value: (s) => s.presentDays, hint: (s) => `${s.presentPercent}% of worked days`,
+    progress: (s) => s.presentPercent, match: (d) => !['ABSENT', 'REVIEW'].includes(d.status) },
+  { key: 'late', label: 'Late Days', tone: '#f87171', glow: 'rgba(248,113,113,.22)', suffix: '',
+    value: (s) => s.lateDays, hint: (s) => `${s.latePercent}% late rate`,
+    progress: (s) => s.latePercent, match: (d) => d.lateMinutes > 0 },
+  { key: 'early', label: 'Early Days', tone: '#fbbf24', glow: 'rgba(251,191,36,.22)', suffix: '',
+    value: (s) => s.earlyDays, hint: (s) => `${s.earlyPercent}% early rate`,
+    progress: (s) => s.earlyPercent, match: (d) => d.earlyMinutes > 0 },
+  { key: 'ot', label: 'Overtime Days', tone: '#38bdf8', glow: 'rgba(56,189,248,.22)', suffix: '',
+    value: (s) => s.overtimeDays, hint: (s) => `${s.overtimePercent}% of worked days`,
+    progress: (s) => s.overtimePercent, match: (d) => d.otEligible },
+  { key: 'approvedOt', label: 'Approved OT', tone: '#a78bfa', glow: 'rgba(167,139,250,.22)', suffix: 'h',
+    value: (s) => s.approvedOtHours, hint: () => 'Approved hours only',
+    progress: (s) => Math.min(100, s.approvedOtHours * 5), match: (d) => d.otEligible && d.otMinutes > 0 },
+  { key: 'avg', label: 'Avg Worked', tone: '#38bdf8', glow: 'rgba(56,189,248,.18)', suffix: 'h/d',
+    value: (s) => s.avgWorkedHours, hint: () => 'Per present day',
+    progress: (s) => Math.min(100, (s.avgWorkedHours / 9) * 100), match: () => true },
+  { key: 'review', label: 'Needs Review', tone: '#fb923c', glow: 'rgba(251,146,60,.22)', suffix: '',
+    value: (s) => s.reviewDays, hint: () => 'Tap to confirm punches',
+    progress: (s) => (s.totalDays ? (s.reviewDays / s.totalDays) * 100 : 0), match: (d) => d.needsReview },
+  { key: 'absent', label: 'Absent', tone: '#f87171', glow: 'rgba(248,113,113,.18)', suffix: '',
+    value: (s) => s.absentDays, hint: () => 'No punches recorded',
+    progress: (s) => (s.totalDays ? (s.absentDays / s.totalDays) * 100 : 0), match: (d) => d.status === 'ABSENT' },
+];
+
+function animateNumber(el, target, suffix = '') {
+  const from = Number(el.dataset.val || 0);
+  el.dataset.val = target;
+  const decimals = Number.isInteger(target) ? 0 : 1;
+  const start = performance.now();
+  const dur = 500;
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const v = from + (target - from) * eased;
+    el.textContent = `${v.toFixed(decimals)}${suffix}`;
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function populateYears() {
+  const nowY = new Date().getFullYear();
+  const years = [];
+  for (let y = Math.min(defaultYear, nowY) - 1; y <= Math.max(defaultYear, nowY) + 1; y++) years.push(y);
+  $('yearSelect').innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join('');
+  $('yearSelect').value = String(defaultYear);
+  $('monthSelect').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  $('monthSelect').value = String(defaultMonth);
+}
+
+function populateWeeks() {
+  const year = Number($('yearSelect').value);
+  const month = Number($('monthSelect').value);
+  const lastDay = new Date(year, month, 0).getDate();
+  const weeks = [];
+  for (let start = 1; start <= lastDay; start += 7) {
+    const end = Math.min(lastDay, start + 6);
+    weeks.push({ from: `${year}-${pad(month)}-${pad(start)}`, to: `${year}-${pad(month)}-${pad(end)}`,
+      label: `W${weeks.length + 1} · ${pad(start)}–${pad(end)} ${MONTHS[month - 1].slice(0, 3)}` });
+  }
+  $('weekSelect').innerHTML = weeks.map((w, i) => `<option value="${i}">${w.label}</option>`).join('');
+  return weeks;
+}
+
+function syncControls() {
+  const mode = $('modeSelect').value;
+  $('yearSelect').hidden = false;
+  $('monthSelect').hidden = mode === 'yearly';
+  $('weekSelect').hidden = mode !== 'weekly';
+  if (mode === 'weekly') populateWeeks();
+}
+
+function currentQuery() {
+  const mode = $('modeSelect').value;
+  const year = $('yearSelect').value;
+  const month = $('monthSelect').value;
+  if (mode === 'yearly') return `year=${year}`;
+  if (mode === 'weekly') {
+    const weeks = populateWeeks();
+    const w = weeks[Number($('weekSelect').value) || 0];
+    return `from=${w.from}&to=${w.to}`;
+  }
+  return `month=${year}-${pad(month)}`;
+}
 
 async function login(e) {
   e.preventDefault();
@@ -34,42 +128,90 @@ async function boot() {
   $('appView').hidden = false;
   $('userName').textContent = me.user.name;
   $('userMeta').textContent = `${me.user.employee_id} · ${me.department?.DepartmentName || 'No department'} · ${me.user.role}`;
-  const now = new Date();
-  $('monthInput').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  $('yearInput').value = now.getFullYear();
+  $('userAvatar').textContent = me.user.name.split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+  const probe = await api('/api/dashboard');
+  if (probe.available?.maxDate) {
+    const [y, m] = probe.available.maxDate.split('-').map(Number);
+    defaultYear = y; defaultMonth = m;
+  }
+  if (!initialized) { populateYears(); initialized = true; }
+  syncControls();
   await loadDashboard();
 }
 
 async function loadDashboard() {
-  const mode = $('modeSelect').value;
-  const qs = mode === 'year' ? `year=${$('yearInput').value}` : `month=${$('monthInput').value}`;
-  const { summary, days } = await api(`/api/dashboard?${qs}`);
-  renderCards(summary);
+  const { summary, days } = await api(`/api/dashboard?${currentQuery()}`);
+  currentSummary = summary;
+  currentDays = days;
+  renderCards(summary, days);
   renderChart(summary);
-  renderReport(days);
+  renderReport();
   renderReview(days);
 }
 
-function renderCards(s) {
-  const cards = [
-    ['Present Days', s.presentDays], ['Late Days', s.lateDays], ['Early Days', s.earlyDays],
-    ['Overtime Days', s.overtimeDays], ['Approved OT', `${s.approvedOtHours}h`],
-    ['Avg Worked', `${s.avgWorkedHours}h/day`], ['Needs Review', s.reviewDays], ['Absent', s.absentDays],
-  ];
-  $('cards').innerHTML = cards.map(([l, n]) => `<div class="stat"><div class="num">${n}</div><div class="lbl">${l}</div></div>`).join('');
+function sparkBars(days, def) {
+  const buckets = 7;
+  const counts = Array(buckets).fill(0);
+  days.forEach((d, i) => { if (def.match(d)) counts[Math.min(buckets - 1, Math.floor((i / Math.max(1, days.length)) * buckets))]++; });
+  const max = Math.max(1, ...counts);
+  return counts.map((c) => `<i style="height:${Math.max(10, (c / max) * 100)}%"></i>`).join('');
 }
 
-function renderChart(s) {
-  const bars = [
-    ['Late', s.latePercent, '#f87171'], ['Early', s.earlyPercent, '#fbbf24'],
-    ['Present', s.presentPercent, '#34d399'], ['Overtime', s.overtimePercent, '#38bdf8'],
-  ];
-  $('chart').innerHTML = bars.map(([l, v, c]) =>
-    `<div class="bar-col"><div class="bar" style="height:${Math.max(4, v)}%;background:${c}"></div><strong>${v}%</strong><span class="muted small">${l}</span></div>`
-  ).join('');
+function renderCards(s, days) {
+  $('cards').innerHTML = CARD_DEFS.map((def, i) => {
+    const value = def.value(s);
+    return `<div class="stat ${activeFilter === def.key ? 'active' : ''}" data-key="${def.key}" style="--i:${i};--tone:${def.tone};--glow:${def.glow}" tabindex="0" role="button" aria-label="${def.label}: ${value}">
+      <div class="lbl">${def.label}</div>
+      <div class="num" data-val="0">0</div>
+      <div class="sub">${def.hint(s)}</div>
+      <div class="spark">${sparkBars(days, def)}</div>
+      <div class="progress"><b style="width:0"></b></div>
+    </div>`;
+  }).join('');
+
+  $('cards').querySelectorAll('.stat').forEach((card, i) => {
+    const def = CARD_DEFS[i];
+    animateNumber(card.querySelector('.num'), def.value(s), def.suffix);
+    setTimeout(() => { card.querySelector('.progress b').style.width = `${Math.min(100, Math.max(0, def.progress(s)))}%`; }, 120 + i * 40);
+    const toggle = () => { activeFilter = activeFilter === def.key ? null : def.key; renderCards(s, days); renderReport(); };
+    card.addEventListener('click', () => { if (!dragMoved) toggle(); });
+    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
+  });
+  renderDots();
+  renderFilterChip();
 }
 
-function renderReport(days) {
+function renderDots() {
+  const cards = $('cards');
+  const maxScroll = Math.max(1, cards.scrollWidth - cards.clientWidth);
+  const dots = Math.max(1, Math.ceil(cards.scrollWidth / 232) - Math.floor(cards.clientWidth / 232) + 1);
+  $('cardDots').innerHTML = Array.from({ length: Math.min(8, dots) }, (_, i) =>
+    `<button type="button" data-i="${i}" class="${i === 0 ? 'on' : ''}" aria-label="Card page ${i + 1}"></button>`).join('');
+  $('cardDots').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    cards.scrollTo({ left: (Number(b.dataset.i) / Math.min(8, dots)) * maxScroll, behavior: 'smooth' });
+  }));
+  const onScroll = () => {
+    const idx = Math.round((cards.scrollLeft / maxScroll) * (Math.min(8, dots) - 1));
+    $('cardDots').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === idx));
+  };
+  cards.onscroll = onScroll;
+}
+
+function renderFilterChip() {
+  const chip = $('filterChip');
+  if (!activeFilter) { chip.hidden = true; return; }
+  const def = CARD_DEFS.find((d) => d.key === activeFilter);
+  chip.hidden = false;
+  chip.innerHTML = `Showing: <strong>${def.label}</strong> <button type="button" id="clearFilter">Clear ×</button>`;
+  $('clearFilter').onclick = () => { activeFilter = null; renderCards(currentSummary, currentDays); renderReport(); };
+}
+
+let currentSummary = null;
+
+function renderReport() {
+  const def = CARD_DEFS.find((d) => d.key === activeFilter);
+  const days = def ? currentDays.filter(def.match) : currentDays;
+  $('reportCount').textContent = def ? `(${days.length} ${def.label})` : `(${days.length} days)`;
   $('reportBody').innerHTML = days.map((d) => `
     <tr>
       <td>${d.date}</td>
@@ -78,26 +220,36 @@ function renderReport(days) {
       <td>${fmtMin(d.workedMinutes)}</td>
       <td>${d.lateMinutes ? `${d.lateMinutes}m` : '—'}</td>
       <td>${d.earlyMinutes ? `${d.earlyMinutes}m` : '—'}</td>
-      <td>${d.otMinutes ? `${fmtMin(d.otMinutes)}` : '—'}</td>
+      <td>${d.otMinutes ? fmtMin(d.otMinutes) : '—'}</td>
       <td><button type="button" data-date="${d.date}">View</button></td>
     </tr>`).join('') || '<tr><td colspan="9" class="muted">No records in this period.</td></tr>';
   $('reportBody').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => showDay(b.dataset.date)));
 }
 
+function renderChart(s) {
+  const bars = [
+    ['Late', s.latePercent, '#f87171'], ['Early', s.earlyPercent, '#fbbf24'],
+    ['Present', s.presentPercent, '#34d399'], ['Overtime', s.overtimePercent, '#38bdf8'],
+  ];
+  $('chart').innerHTML = bars.map(([l, v, c]) =>
+    `<div class="bar-col"><div class="bar" data-h="${Math.max(4, v)}" style="background:linear-gradient(180deg,${c},${c}55)"></div><strong>${v}%</strong><span class="muted small">${l}</span></div>`
+  ).join('');
+  requestAnimationFrame(() => $('chart').querySelectorAll('.bar').forEach((b) => { b.style.height = `${b.dataset.h}%`; }));
+}
+
 function renderReview(days) {
   const pending = days.filter((d) => d.needsReview);
   $('reviewList').innerHTML = pending.length
-    ? pending.map((d) => `<div class="review-item"><span><strong>${d.date}</strong> <span class="muted">${d.flags.join(', ')}</span></span><button type="button" data-date="${d.date}">Review</button></div>`).join('')
+    ? pending.map((d) => `<div class="review-item"><span><strong>${d.date}</strong> <span class="muted small">${d.flags.join(', ')}</span></span><button type="button" data-date="${d.date}">Review</button></div>`).join('')
     : '<p class="muted">No pending items 🎉</p>';
   $('reviewList').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => showDay(b.dataset.date)));
 }
 
 async function showDay(date) {
-  selectedDate = date;
   const { day, punches } = await api(`/api/day?date=${date}`);
   $('dayDetail').hidden = false;
   $('detailDate').textContent = date;
-  $('timeline').innerHTML = punches.map((p, i) => `<div class="punch">#${i + 1} · ${p.date_time.slice(11, 19)} · event ${p.event_type}</div>`).join('');
+  $('timeline').innerHTML = punches.map((p, i) => `<div class="punch" style="animation-delay:${i * 40}ms">#${i + 1} · ${p.date_time.slice(11, 19)} · event ${p.event_type}</div>`).join('');
   const box = $('suggestionBox');
   if (day.suggestion) {
     box.hidden = false;
@@ -119,9 +271,7 @@ async function showDay(date) {
       await loadDashboard();
       await showDay(date);
     };
-  } else {
-    box.hidden = true;
-  }
+  } else box.hidden = true;
   $('otRequestBtn').hidden = !(day.otEligible && day.otMinutes > 0);
   $('otRequestBtn').onclick = async () => {
     await api('/api/overtime/request', { method: 'POST', body: JSON.stringify({ date }) });
@@ -130,13 +280,32 @@ async function showDay(date) {
   $('dayDetail').scrollIntoView({ behavior: 'smooth' });
 }
 
+// ---------- Carousel drag / arrows ----------
+let dragStart = 0, dragLeft = 0, dragMoved = false;
+const cardsEl = $('cards');
+cardsEl.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') return; // native touch swipe + scroll-snap
+  dragStart = e.clientX; dragLeft = cardsEl.scrollLeft; dragMoved = false;
+  cardsEl.classList.add('dragging');
+});
+window.addEventListener('pointermove', (e) => {
+  if (!cardsEl.classList.contains('dragging')) return;
+  const dx = e.clientX - dragStart;
+  if (Math.abs(dx) > 6) dragMoved = true;
+  cardsEl.scrollLeft = dragLeft - dx;
+});
+window.addEventListener('pointerup', () => {
+  if (!cardsEl.classList.contains('dragging')) return;
+  cardsEl.classList.remove('dragging');
+  setTimeout(() => { dragMoved = false; }, 60);
+});
+$('cardsPrev').onclick = () => cardsEl.scrollBy({ left: -460, behavior: 'smooth' });
+$('cardsNext').onclick = () => cardsEl.scrollBy({ left: 460, behavior: 'smooth' });
+
+// ---------- Wiring ----------
 $('loginForm').addEventListener('submit', login);
 $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }); location.reload(); });
 $('refreshBtn').addEventListener('click', loadDashboard);
-$('modeSelect').addEventListener('change', () => {
-  $('monthInput').hidden = $('modeSelect').value !== 'month';
-  $('yearInput').hidden = $('modeSelect').value !== 'year';
-  loadDashboard();
-});
-$('monthInput').addEventListener('change', loadDashboard);
-$('yearInput').addEventListener('change', loadDashboard);
+['modeSelect', 'yearSelect', 'monthSelect', 'weekSelect'].forEach((id) =>
+  $(id).addEventListener('change', () => { syncControls(); loadDashboard(); })
+);

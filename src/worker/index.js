@@ -111,12 +111,17 @@ export default {
         return json({ user, department: dept }, 200, CORS);
       }
 
-      // ---- Dashboard (month / year) ----
+      // ---- Dashboard (week / month / year) ----
       if (path === '/api/dashboard') {
         const month = url.searchParams.get('month'); // YYYY-MM
         const year = url.searchParams.get('year');   // YYYY
+        const from = url.searchParams.get('from');   // YYYY-MM-DD (weekly)
+        const to = url.searchParams.get('to');       // YYYY-MM-DD (weekly)
         let rows;
-        if (month) {
+        if (from && to) {
+          rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND work_date >= ? AND work_date <= ? ORDER BY work_date')
+            .bind(user.employee_id, from, to).all();
+        } else if (month) {
           rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? AND substr(work_date,1,7) = ? ORDER BY work_date')
             .bind(user.employee_id, month).all();
         } else if (year) {
@@ -126,14 +131,15 @@ export default {
           rows = await env.DB.prepare('SELECT * FROM daily_attendance WHERE employee_id = ? ORDER BY work_date DESC LIMIT 90')
             .bind(user.employee_id).all();
         }
-        const days = (rows.results || []).map((r) => ({ ...r, _day: null }));
         const resolved = [];
-        for (const r of days) resolved.push(await rowToDay(r));
+        for (const r of rows.results || []) resolved.push(await rowToDay(r));
         const summary = summarizeDays(resolved);
         const approved = await env.DB.prepare(`SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'`)
           .bind(user.employee_id).first();
         summary.approvedOtHours = Math.round(((approved?.mins || 0) / 60) * 10) / 10;
-        return json({ summary, days: resolved }, 200, CORS);
+        const avail = await env.DB.prepare('SELECT MIN(work_date) AS minDate, MAX(work_date) AS maxDate FROM daily_attendance WHERE employee_id = ?')
+          .bind(user.employee_id).first();
+        return json({ summary, days: resolved, available: avail }, 200, CORS);
       }
 
       // ---- Day detail ----
