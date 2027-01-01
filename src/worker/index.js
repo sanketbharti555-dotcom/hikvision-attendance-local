@@ -111,6 +111,16 @@ export default {
         }
         const resolved = [];
         for (const r of rows.results || []) resolved.push(await rowToDay(r));
+        // Holidays (shared calendar from admin): a holiday with no punch is HOLIDAY, never ABSENT
+        if (resolved.length) {
+          const dates = resolved.map((d) => d.date).sort();
+          const hol = await env.DB.prepare('SELECT date, name FROM holidays WHERE date >= ? AND date <= ?').bind(dates[0], dates[dates.length - 1]).all();
+          const holMap = Object.fromEntries((hol.results || []).map((h) => [h.date, h.name]));
+          for (const d of resolved) {
+            if (holMap[d.date] && d.status === 'ABSENT') { d.status = 'HOLIDAY'; d.holidayName = holMap[d.date]; }
+            else if (holMap[d.date]) d.holidayName = holMap[d.date];
+          }
+        }
         const summary = summarizeDays(resolved);
         const approved = await env.DB.prepare(`SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'`)
           .bind(user.employee_id).first();
