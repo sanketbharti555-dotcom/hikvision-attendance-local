@@ -12,6 +12,7 @@ export const DEFAULT_POLICY = Object.freeze({
   shiftEnd: '19:00',        // HH:MM, Asia/Kolkata
   graceMinutes: 15,         // late only if first IN > shiftStart + grace
   shortPunchSeconds: 120,   // <= 2 min IN->OUT is treated as an accidental double punch
+  doubleOutMinutes: 10,     // an OUT within 10 min after a closed pair is an accidental double punch-out
   dedupeSeconds: 5,         // identical punches within 5 s are collapsed
   minOtMinutes: 30,         // OT recorded only when >= 30 min
   suggestedResume: '14:00', // default suggestion when a punch-in was forgotten
@@ -120,6 +121,13 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
     let pendingIn = null;
     for (const p of clean) {
       if (state === 'IN') {
+        // A punch right after a closed pair is an accidental extra OUT (not a new IN)
+        const lastPair = pairs[pairs.length - 1];
+        if (lastPair && (p.parsed.epoch - lastPair.outEpoch) / 60000 <= cfg.doubleOutMinutes) {
+          flags.push('ACCIDENTAL_DOUBLE_PUNCH_OUT');
+          discarded.push({ time: p.parsed.time, reason: 'double_out_after_pair' });
+          continue;
+        }
         pendingIn = p;
         state = 'OUT';
         continue;
