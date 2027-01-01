@@ -4,7 +4,7 @@
  * Then: wrangler d1 execute attendance-db --file=private/import.sql
  *
  * Numeric device IDs are mapped via private/id_map.json (optional):
- *   { "2": "TPC2414AP", "47": "JATIN", "20": "RAHUL SHARMA" }
+ *   { "2": "TPC0000AA", "47": "SAMPLE NAME" }
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';

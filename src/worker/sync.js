@@ -8,8 +8,7 @@
 import { normalizeEmployeeId, toIST } from '../shared/engine.js';
 import { recomputeDay } from './day.js';
 
-export const SHEET_ID = '177Ypj_o-ahdxvxQKFSqw5nz-rcM5npnQXLbfbioC0t4';
-export const SHEET_GID = '343087655'; // ATTENDANCE_LOGS tab
+// SHEET_ID and SHEET_GID (ATTENDANCE_LOGS tab) come from Worker secrets; never hardcode them.
 
 export function parseCsvLine(line) {
   const out = [];
@@ -34,6 +33,8 @@ function isoCutoff(maxDateTime, overlapDays = 2) {
 }
 
 export async function syncFromSheet(env) {
+  const SHEET_ID = env.SHEET_ID, SHEET_GID = env.SHEET_GID;
+  if (!SHEET_ID || !SHEET_GID) throw new Error('SHEET_ID / SHEET_GID secrets are not set');
   const state = async (key, value) =>
     env.DB.prepare('INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)').bind(key, String(value)).run();
 

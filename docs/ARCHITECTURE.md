@@ -189,7 +189,7 @@ flowchart LR
   CRON["cron: 0 0 * * * (UTC)"] --> CF
 ```
 
-**Config that is not in git:** the Worker secrets (`JWT_SECRET`, admin keys), the D1 database ID in `wrangler.toml` (account specific), and any private seed SQL (kept in a gitignored `private/` folder).
+**Config that is not in git:** Worker secrets (`JWT_SECRET`, `SHEET_ID`, `SHEET_GID`, `ROSTER_SHEET_ID`), the account-specific D1 database ID in `wrangler.toml`, and all private CSV or SQL data (kept in a gitignored `private/` folder).
 
 ---
 
@@ -216,6 +216,6 @@ flowchart LR
 
 1. Create a D1 database and apply `scripts/sql/schema.sql` (then `sync_migration.sql`).
 2. Set Worker secrets (`JWT_SECRET`) with `wrangler secret put`.
-3. Set your own Sheet IDs in `src/worker/sync.js` and `src/worker/roster.js`, or move them to `wrangler.toml` vars.
+3. Set the Sheet IDs as Worker secrets (never in git): `SHEET_ID` (punch-log spreadsheet), `SHEET_GID` (ATTENDANCE_LOGS tab id), `ROSTER_SHEET_ID` (master roster spreadsheet). Example: `printf '%s' "$VALUE" | wrangler secret put SHEET_ID`.
 4. `wrangler deploy`. The cron then syncs the Sheet daily.
 5. Run tests with `node --test tests/`.

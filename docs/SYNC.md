@@ -10,7 +10,7 @@ The dashboard is **automatically synced every hour** from the Google Sheet
    Visualization API for only rows newer than that cutoff:
    `.../gviz/tq?tqx=out:csv&gid=343087655&tq=SELECT * WHERE C > '<ISO timestamp>'`
    (Google filters server-side — the Worker does not download all 43k rows).
-3. Numeric device IDs are mapped via `id_aliases` (`2 → TPC2414AP`, etc.).
+3. Numeric device IDs are mapped via `id_aliases` (`2 → TPC0000AA`, etc.).
 4. New rows are inserted with `INSERT OR IGNORE` (unique index on
    `employee_id, date_time, event_type` makes repeated runs idempotent).
 5. Only employee-days that gained punches are recomputed in `daily_attendance`, and

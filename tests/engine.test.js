@@ -56,7 +56,7 @@ test('late, early and overtime are computed from shift window', () => {
   assert.equal(late.status, 'LATE');
 
   const early = resolveDay({ date: D, punches: [p('09:30:00'), p('18:00:00')] });
-  assert.equal(early.earlyMinutes, 60);
+  assert.equal(early.earlyMinutes, 45); // 60 min early minus 15 min grace (same grace rule as late)
   assert.equal(early.status, 'EARLY');
 
   const ot = resolveDay({ date: D, punches: [p('09:50:00'), p('20:30:00')] });
@@ -79,11 +79,11 @@ test('duplicate punches within 5 seconds are collapsed', () => {
 });
 
 test('numeric device IDs normalize via mapping and flag unmapped ones', () => {
-  assert.equal(normalizeEmployeeId('2.0', { '2': 'TPC2414AP' }).employeeId, 'TPC2414AP');
+  assert.equal(normalizeEmployeeId('2.0', { '2': 'TPC0000AA' }).employeeId, 'TPC0000AA');
   assert.equal(normalizeEmployeeId('47.0').employeeId, '47');
   const res = resolveEmployeeRows({
     employeeId: '2',
-    rows: [{ EMPLOYEE_ID: '2.0', NAME: 'ARVIND PRAJAPATI', DATE_TIME: `${D}T10:00:00+05:30` }],
+    rows: [{ EMPLOYEE_ID: '2.0', NAME: 'SAMPLE EMPLOYEE', DATE_TIME: `${D}T10:00:00+05:30` }],
   });
   assert.equal(res.days[0].status, 'REVIEW');
   assert.ok(res.anomalies.some((a) => a.type === 'NUMERIC_ID'));
