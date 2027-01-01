@@ -112,3 +112,11 @@ button.ghost { background: transparent; }
 .load-text { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 0 12px; padding: 5px 12px; border-radius: 999px; font-size: 12px; background: var(--card2); border: 1px solid rgba(148,163,184,.3); color: var(--text); box-shadow: 0 6px 18px var(--shadow); }
 .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(148,163,184,.35); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- Performance card & formula ---- */
+.perf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.perf-tile { border: 1px solid rgba(148,163,184,.25); border-radius: 12px; padding: 12px; background: var(--card2); display: grid; gap: 4px; }
+.perf-tile strong { font-size: 22px; }
+.formula { margin-top: 12px; font-size: 13px; }
+.formula summary { cursor: pointer; color: var(--accent); }
+.formula ol { margin: 8px 0 0 18px; display: grid; gap: 6px; line-height: 1.5; }

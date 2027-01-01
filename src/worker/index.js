@@ -7,6 +7,7 @@ import { summarizeDays, presentDaysOf, DEFAULT_POLICY } from '../shared/engine.j
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { rowToDay, recomputeDay } from './day.js';
 import { liveContext, liveDay, windowDates, todayIst } from './live.js';
+import { computePerformance, workingDayCount, rankingFormula } from '../shared/rules.js';
 import { syncFromSheet } from './sync.js';
 import { isRosterActive } from './roster.js';
 
@@ -117,7 +118,12 @@ export default {
         summary.approvedOtHours = Math.round(((approved?.mins || 0) / 60) * 10) / 10;
         const avail = await env.DB.prepare('SELECT MIN(work_date) AS minDate, MAX(work_date) AS maxDate FROM daily_attendance WHERE employee_id = ?')
           .bind(user.employee_id).first();
-        return json({ summary, days: resolved, available: avail, rule: ctx.rule ? { punchIn: ctx.rule.punch_in, punchOut: ctx.rule.punch_out, toleranceMinutes: ctx.rule.tolerance_minutes, weeklyOff: ctx.rule.weekly_off_json } : null, range: { from: f, to: t } }, 200, CORS);
+        // Same ranking formula as the admin app (shared/rules.js). Rank needs all employees, so only the score is shown here.
+        const workingDays = workingDayCount({ from: f, to: t, rule: ctx.rule, holidays: ctx.holidays });
+        const leaveDays = resolved.filter((d) => d.status === 'LEAVE').length;
+        const excusedDays = resolved.filter((d) => d.status === 'LEAVE' && ctx.leave[d.date]).length;
+        const performance = computePerformance(resolved, { workingDays, leaveDays, excusedDays });
+        return json({ summary, performance, formula: rankingFormula(), days: resolved, available: avail, rule: ctx.rule ? { punchIn: ctx.rule.punch_in, punchOut: ctx.rule.punch_out, toleranceMinutes: ctx.rule.tolerance_minutes, weeklyOff: ctx.rule.weekly_off_json } : null, range: { from: f, to: t } }, 200, CORS);
       }
 
       // ---- Day detail ----

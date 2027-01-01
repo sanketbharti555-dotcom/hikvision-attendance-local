@@ -1,5 +1,5 @@
 /** Rule resolution, working-day calendar and performance scoring (pure, testable). */
-import { timeToMinutes, DEFAULT_POLICY } from './engine.js';
+import { timeToMinutes, DEFAULT_POLICY, presentDaysOf } from './engine.js';
 
 export const DEFAULT_RULE = Object.freeze({
   punch_in: '10:00', punch_out: '19:00', tolerance_mode: 'duration',
@@ -66,7 +66,8 @@ export function workingDayCount({ from, to, rule = DEFAULT_RULE, holidays = new 
 /** Transparent weighted performance score. Approved leave is neutral (not penalised). */
 export function computePerformance(days = [], { workingDays = 0, leaveDays = 0, excusedDays = null, weights = WEIGHTS } = {}) {
   const normal = days.filter((d) => !d.status?.startsWith('OFF_DAY'));
-  const present = normal.filter((d) => !['ABSENT', 'REVIEW'].includes(d.status)).length;
+  // HALF_DAY counts 0.5; only punched days count as present (approved LEAVE is never present)
+  const present = presentDaysOf(normal.filter((d) => !['ABSENT', 'REVIEW'].includes(d.status)));
   const late = normal.filter((d) => d.lateMinutes > 0).length;
   const early = normal.filter((d) => d.earlyMinutes > 0).length;
   const otMinutes = normal.reduce((s, d) => s + (d.otMinutes || 0), 0);
@@ -87,5 +88,21 @@ export function computePerformance(days = [], { workingDays = 0, leaveDays = 0, 
     kpi: Math.round(kpi * 10) / 10,
     totalPoints: Math.round((attendance + punctuality + efficiency + kpi) * 10) / 10,
     normalizedScore: finalScore, finalScore,
+  };
+}
+
+/** Human-readable ranking formula. Served to both the admin and employee dashboards (single source of truth). */
+export function rankingFormula() {
+  const w = WEIGHTS;
+  return {
+    weights: { attendance: w.attendance, punctuality: w.punctuality, efficiency: w.efficiency, kpi: w.kpi },
+    steps: [
+      `Attendance % = present days ÷ (working days − approved leave) × 100 (capped at 100). Half day = 0.5 present day.`,
+      `Punctuality % = 100 − (late days ÷ present days × 100). Late = arrived after shift start + 5 min tolerance.`,
+      `Efficiency % = 100 − (early-leave days ÷ present days × 100). Early = left before shift end − 5 min tolerance.`,
+      `KPI = approved OT hours × 10 + 70 (if any present day), capped at 100.`,
+      `Final score = (Attendance × ${w.attendance} + Punctuality × ${w.punctuality} + Efficiency × ${w.efficiency} + KPI × ${w.kpi}) ÷ ${w.attendance + w.punctuality + w.efficiency + w.kpi}.`,
+      `Rank = position by Final score (highest first) for the selected month or year.`,
+    ],
   };
 }

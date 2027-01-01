@@ -183,13 +183,24 @@ async function boot() {
 }
 
 async function loadDashboard() {
-  const { summary, days } = await api(`/api/dashboard?${currentQuery()}`);
+  const { summary, days, performance, formula } = await api(`/api/dashboard?${currentQuery()}`);
   currentSummary = summary;
   currentDays = days;
   renderCards(summary, days);
   renderChart(summary);
   renderReport();
   renderReview(days);
+  renderPerformance(performance, formula);
+}
+
+function renderPerformance(p, formula) {
+  $('perfCard').hidden = !p;
+  if (!p) return;
+  const tiles = [['Final score', p.finalScore, 'var(--accent)'], ['Attendance', `${p.attendance}%`, 'var(--good)'],
+    ['Punctuality', `${p.punctuality}%`, 'var(--warn)'], ['Efficiency', `${p.efficiency}%`, 'var(--violet)'], ['KPI', p.kpi, 'var(--bad)']];
+  $('perfGrid').innerHTML = tiles.map(([k, v, c]) => `<div class="perf-tile"><span class="muted small">${k}</span><strong style="color:${c}">${v}</strong></div>`).join('');
+  $('perfRange').textContent = `· working days ${p.workingDays} · present ${p.presentDays} · leave ${p.leaveDays}`;
+  if (formula) $('formulaSteps').innerHTML = formula.steps.map((t) => `<li>${t}</li>`).join('');
 }
 
 function sparkBars(days, def) {

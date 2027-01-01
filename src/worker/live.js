@@ -11,7 +11,7 @@ export async function liveContext(env, employeeId, from, to) {
     env.DB.prepare('SELECT * FROM attendance_rules WHERE employee_id = ?').bind(employeeId).first(),
     env.DB.prepare('SELECT * FROM special_timings WHERE employee_id = ?').bind(employeeId).all(),
     env.DB.prepare('SELECT date, name FROM holidays WHERE date >= ? AND date <= ?').bind(from, to).all(),
-    env.DB.prepare('SELECT work_date, leave_type FROM leave_days WHERE employee_id = ? AND work_date >= ? AND work_date <= ?').bind(employeeId, from, to).all(),
+    env.DB.prepare("SELECT work_date, leave_type FROM leave_days WHERE employee_id = ? AND work_date >= ? AND work_date <= ? AND status = 'approved'").bind(employeeId, from, to).all(),
     env.DB.prepare('SELECT date_time, event_type, ist_date FROM raw_punches WHERE employee_id = ? AND ist_date >= ? AND ist_date <= ? ORDER BY date_time').bind(employeeId, from, to).all(),
     env.DB.prepare('SELECT id, work_date, action, resolved_pairs_json FROM punch_corrections WHERE employee_id = ? AND work_date >= ? AND work_date <= ? ORDER BY id').bind(employeeId, from, to).all(),
   ]);

@@ -8,7 +8,7 @@
  */
 
 export const HALF_DAY_MIN = 225; // 3h45m
-export const HALF_DAY_MAX = 300; // 5h
+export const HALF_DAY_MAX = 270; // 4h30m
 
 export const DEFAULT_POLICY = Object.freeze({
   shiftStart: '10:00',      // HH:MM, Asia/Kolkata
@@ -221,7 +221,7 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
   else if (lateMinutes > 0 && earlyMinutes > 0) status = 'LATE + EARLY';
   else if (lateMinutes > 0) status = 'LATE';
   else if (earlyMinutes > 0) status = 'EARLY';
-  // Half day: punched work between 3h45m and 5h (225–300 min) counts as HALF_DAY.
+  // Half day: punched work between 3h45m and 4h30m (225–270 min) counts as HALF_DAY.
   // Lunch is not deducted for half days. Outside this band, actual worked hours are counted.
   if (!needsReview && pairs.length && workedMinutes >= HALF_DAY_MIN && workedMinutes <= HALF_DAY_MAX
       && ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY'].includes(status)) status = 'HALF_DAY';
@@ -241,8 +241,9 @@ export function resolveDay({ punches = [], date, policy = {}, correction = null 
 
 /** Aggregate resolved days into dashboard cards + percentages. */
 /** Present-day weight: a HALF_DAY counts 0.5, any other worked day counts 1. */
+const WORKED_STATUSES = ['PRESENT', 'LATE', 'EARLY', 'LATE + EARLY', 'OVERTIME', 'HALF_DAY', 'OFF_DAY_WORK'];
 export function presentDaysOf(days = []) {
-  return days.filter((d) => (d.pairs?.length ?? 0) > 0 || d.status === 'HALF_DAY')
+  return days.filter((d) => WORKED_STATUSES.includes(d.status))
     .reduce((sum, d) => sum + (d.status === 'HALF_DAY' ? 0.5 : 1), 0);
 }
 

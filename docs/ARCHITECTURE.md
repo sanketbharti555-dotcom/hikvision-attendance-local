@@ -214,6 +214,7 @@ flowchart LR
 
 ## 9. Setup in short
 
+0. Copy `.env.example` to `.env` (gitignored), fill in the values, then run `scripts/push-secrets.sh` to push the secrets to Cloudflare.
 1. Create a D1 database and apply `scripts/sql/schema.sql` (then `sync_migration.sql`).
 2. Set Worker secrets (`JWT_SECRET`) with `wrangler secret put`.
 3. Set the Sheet IDs as Worker secrets (never in git): `SHEET_ID` (punch-log spreadsheet), `SHEET_GID` (ATTENDANCE_LOGS tab id), `ROSTER_SHEET_ID` (master roster spreadsheet). Example: `printf '%s' "$VALUE" | wrangler secret put SHEET_ID`.
