@@ -9,13 +9,13 @@
 
 /**
  * Half-day band, derived from the shift's total working hours:
- *   half = 50% of total, tolerance = ±10% of total.
- * Example: 10:00–19:00 = 540 min → half 270 min, band 216–324 min (3h36m – 5h24m).
+ *   half = 50% of total shift hours, tolerance = ±10% of the half-day value.
+ * Example: 10:00–19:00 = 540 min → half 270 min (4h30m), tolerance ±27 min, band 243–297 min (4h03m – 4h57m).
  */
 export function halfDayBand(shiftStart, shiftEnd) {
   const total = Math.max(0, timeToMinutes(shiftEnd) - timeToMinutes(shiftStart));
   const half = total / 2;
-  const tol = total * 0.10;
+  const tol = half * 0.10;
   return { total, half, min: Math.round(half - tol), max: Math.round(half + tol) };
 }
 
